@@ -22,7 +22,7 @@ export function FiltroProduto({
           router.replace(v ? `${pathname}?produto=${v}` : pathname)
         }}
         aria-label="Filtrar por produto"
-        className="bg-white"
+        className="bg-superficie"
       >
         <option value="">Todos os produtos</option>
         {produtos.map((p) => (

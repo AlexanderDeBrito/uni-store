@@ -74,7 +74,7 @@ export default async function EventosPage() {
       {eventos.length === 0 ? (
         <div className="card-surface flex flex-col items-center gap-3 py-16 text-center">
           <CalendarDays className="size-10 text-neutral-300" />
-          <p className="text-sm text-neutral-500">
+          <p className="text-sm text-texto-fraco">
             Nenhum evento criado ainda. Crie um para gerar o link de reservas.
           </p>
         </div>
@@ -96,20 +96,20 @@ export default async function EventosPage() {
                 <div className="flex items-start justify-between gap-3">
                   <div className="min-w-0">
                     <div className="flex flex-wrap items-center gap-2">
-                      <h2 className="font-semibold text-neutral-900">{e.nome}</h2>
+                      <h2 className="font-semibold text-texto-forte">{e.nome}</h2>
                       <span
                         className={`rounded-full px-2.5 py-1 text-xs font-semibold ${
                           e.status === "ATIVO"
                             ? "bg-neutral-900 text-white"
                             : encerrado
-                              ? "bg-neutral-100 text-neutral-400"
-                              : "border border-neutral-200 bg-neutral-50 text-neutral-700"
+                              ? "bg-muted text-texto-tenue"
+                              : "border border-linha bg-superficie-2 text-texto-medio"
                         }`}
                       >
                         {STATUS_EVENTO[e.status as keyof typeof STATUS_EVENTO]}
                       </span>
                     </div>
-                    <p className="mt-1 flex flex-wrap items-center gap-x-3 gap-y-1 text-sm text-neutral-500">
+                    <p className="mt-1 flex flex-wrap items-center gap-x-3 gap-y-1 text-sm text-texto-fraco">
                       <span className="flex items-center gap-1">
                         <CalendarDays className="size-3.5" />
                         {e.dataInicio.toLocaleDateString("pt-BR")}
@@ -130,10 +130,10 @@ export default async function EventosPage() {
                 <div
                   className={`mt-4 rounded-xl px-3 py-2.5 text-xs ${
                     produtosNoLink === 0
-                      ? "bg-neutral-50 text-neutral-500"
+                      ? "bg-superficie-2 text-texto-fraco"
                       : linkExpirado
                         ? "bg-destructive/5 text-destructive"
-                        : "bg-neutral-100 text-neutral-700"
+                        : "bg-muted text-texto-medio"
                   }`}
                 >
                   <span className="flex items-center gap-1.5 font-medium">
@@ -148,7 +148,7 @@ export default async function EventosPage() {
                   </span>
                 </div>
 
-                <div className="mt-4 grid grid-cols-4 gap-3 border-t border-neutral-100 pt-4">
+                <div className="mt-4 grid grid-cols-4 gap-3 border-t border-linha-suave pt-4">
                   <div>
                     <p className="eyebrow mb-0.5">Vendas</p>
                     <p className="text-sm font-bold">{e._count.vendas}</p>
@@ -181,6 +181,11 @@ export default async function EventosPage() {
                     }
                   />
                   <CopiarLink slug={e.slug} />
+                  <CopiarLink
+                    slug={e.slug}
+                    base="solicitacao"
+                    rotulo="Link do líder"
+                  />
                   <Button
                     variant="outline"
                     size="sm"

@@ -109,7 +109,7 @@ export default async function DashboardPage() {
               {atrasados.length} pedido
               {atrasados.length === 1 ? "" : "s"} de produção em atraso
             </p>
-            <p className="text-neutral-500">
+            <p className="text-texto-fraco">
               {atrasados
                 .slice(0, 2)
                 .map(
@@ -165,18 +165,18 @@ export default async function DashboardPage() {
         />
 
         <div className="card-surface overflow-hidden lg:col-span-2">
-          <div className="flex items-center justify-between border-b border-neutral-100 px-6 py-5">
+          <div className="flex items-center justify-between border-b border-linha-suave px-6 py-5">
             <div>
-              <h2 className="text-base font-semibold text-neutral-900">
+              <h2 className="text-base font-semibold text-texto-forte">
                 Últimas vendas
               </h2>
-              <p className="mt-0.5 text-xs text-neutral-400">
+              <p className="mt-0.5 text-xs text-texto-tenue">
                 Transações mais recentes do sistema
               </p>
             </div>
             <Link
               href="/vendas"
-              className="text-xs font-medium text-neutral-600 transition-colors hover:text-neutral-900 hover:underline"
+              className="text-xs font-medium text-texto-medio transition-colors hover:text-texto-forte hover:underline"
             >
               Ver todas →
             </Link>
@@ -192,34 +192,34 @@ export default async function DashboardPage() {
                   <th className="th-label pr-6 text-right">Total</th>
                 </tr>
               </thead>
-              <tbody className="divide-y divide-neutral-100">
+              <tbody className="divide-y divide-linha-suave">
                 {ultimasVendas.length === 0 && (
                   <tr>
                     <td
                       colSpan={5}
-                      className="px-6 py-10 text-center text-sm text-neutral-400"
+                      className="px-6 py-10 text-center text-sm text-texto-tenue"
                     >
                       Nenhuma venda registrada ainda.
                     </td>
                   </tr>
                 )}
                 {ultimasVendas.map((v) => (
-                  <tr key={v.id} className="transition-colors hover:bg-neutral-50/60">
-                    <td className="px-4 py-4 pl-6 text-sm font-medium whitespace-nowrap text-neutral-400">
+                  <tr key={v.id} className="transition-colors hover:bg-superficie-2/60">
+                    <td className="px-4 py-4 pl-6 text-sm font-medium whitespace-nowrap text-texto-tenue">
                       {v.data.toLocaleDateString("pt-BR")}
                     </td>
                     <td className="px-4 py-4">
                       <div className="flex items-center gap-2.5">
-                        <span className="flex size-7 shrink-0 items-center justify-center rounded-full bg-neutral-100 text-xs font-semibold text-neutral-600">
+                        <span className="flex size-7 shrink-0 items-center justify-center rounded-full bg-muted text-xs font-semibold text-texto-medio">
                           {v.clienteNome.charAt(0).toUpperCase()}
                         </span>
-                        <span className="text-sm font-medium text-neutral-800">
+                        <span className="text-sm font-medium text-texto-forte">
                           {v.clienteNome}
                         </span>
                       </div>
                     </td>
                     <td
-                      className="hidden max-w-52 truncate px-4 py-4 text-sm text-neutral-600 md:table-cell"
+                      className="hidden max-w-52 truncate px-4 py-4 text-sm text-texto-medio md:table-cell"
                       title={v.itens
                         .map(
                           (i) =>
@@ -235,11 +235,11 @@ export default async function DashboardPage() {
                         .join(", ")}
                     </td>
                     <td className="px-4 py-4">
-                      <span className="rounded-full border border-neutral-200 bg-neutral-50 px-2.5 py-1 text-xs font-semibold text-neutral-700">
+                      <span className="rounded-full border border-linha bg-superficie-2 px-2.5 py-1 text-xs font-semibold text-texto-medio">
                         {labelFormaPagamento(v.formaPagamento)}
                       </span>
                     </td>
-                    <td className="px-4 py-4 pr-6 text-right text-sm font-bold text-neutral-900">
+                    <td className="px-4 py-4 pr-6 text-right text-sm font-bold text-texto-forte">
                       {formatarBRL(v.total)}
                     </td>
                   </tr>

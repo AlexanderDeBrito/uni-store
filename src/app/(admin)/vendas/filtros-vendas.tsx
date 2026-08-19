@@ -31,20 +31,20 @@ export function FiltrosVendas() {
         aria-label="Data inicial"
         defaultValue={params.get("de") ?? ""}
         onChange={(e) => aplicar("de", e.target.value)}
-        className="bg-white"
+        className="bg-superficie"
       />
       <Input
         type="date"
         aria-label="Data final"
         defaultValue={params.get("ate") ?? ""}
         onChange={(e) => aplicar("ate", e.target.value)}
-        className="bg-white"
+        className="bg-superficie"
       />
       <NativeSelect
         value={params.get("forma") ?? ""}
         onChange={(e) => aplicar("forma", e.target.value)}
         aria-label="Forma de pagamento"
-        className="bg-white"
+        className="bg-superficie"
       >
         <option value="">Todas as formas</option>
         {FORMAS_PAGAMENTO.map((f) => (
@@ -57,7 +57,7 @@ export function FiltrosVendas() {
         placeholder="Nome ou CPF"
         defaultValue={params.get("q") ?? ""}
         onChange={(e) => aplicarComAtraso("q", e.target.value)}
-        className="bg-white"
+        className="bg-superficie"
       />
     </div>
   )

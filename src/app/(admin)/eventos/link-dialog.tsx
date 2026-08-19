@@ -85,7 +85,7 @@ export function LinkDialog({
               type="datetime-local"
               defaultValue={prazoInicial}
             />
-            <p className="text-xs text-neutral-400">
+            <p className="text-xs text-texto-tenue">
               Depois desta data e hora o link expira automaticamente. Deixe em
               branco para não expirar.
             </p>
@@ -93,9 +93,9 @@ export function LinkDialog({
 
           <div className="space-y-2">
             <Label>Peças disponíveis para reserva *</Label>
-            <div className="max-h-64 space-y-1 overflow-y-auto rounded-xl border border-neutral-200 p-2">
+            <div className="max-h-64 space-y-1 overflow-y-auto rounded-xl border border-linha p-2">
               {produtos.length === 0 && (
-                <p className="p-3 text-sm text-neutral-400">
+                <p className="p-3 text-sm text-texto-tenue">
                   Nenhum produto com estoque disponível.
                 </p>
               )}
@@ -105,7 +105,7 @@ export function LinkDialog({
                   <label
                     key={p.id}
                     className={`flex cursor-pointer items-center gap-3 rounded-lg p-2.5 transition-colors ${
-                      marcado ? "bg-neutral-100" : "hover:bg-neutral-50"
+                      marcado ? "bg-muted" : "hover:bg-superficie-2"
                     }`}
                   >
                     <input
@@ -117,19 +117,19 @@ export function LinkDialog({
                       className="size-4 accent-neutral-900"
                     />
                     <span
-                      className="min-w-0 flex-1 truncate text-sm text-neutral-800"
+                      className="min-w-0 flex-1 truncate text-sm text-texto-forte"
                       title={p.label}
                     >
                       {p.label}
                     </span>
-                    <span className="shrink-0 text-sm font-medium text-neutral-600">
+                    <span className="shrink-0 text-sm font-medium text-texto-medio">
                       {formatarBRL(p.precoVenda)}
                     </span>
                     <span
                       className={`shrink-0 rounded-full px-2 py-0.5 text-xs font-semibold ${
                         p.disponivel === 0
                           ? "bg-destructive/10 text-destructive"
-                          : "bg-neutral-100 text-neutral-600"
+                          : "bg-muted text-texto-medio"
                       }`}
                     >
                       {p.disponivel} disp.
@@ -138,7 +138,7 @@ export function LinkDialog({
                 )
               })}
             </div>
-            <p className="text-xs text-neutral-400">
+            <p className="text-xs text-texto-tenue">
               {selecionados.length} peça
               {selecionados.length === 1 ? "" : "s"} selecionada
               {selecionados.length === 1 ? "" : "s"}

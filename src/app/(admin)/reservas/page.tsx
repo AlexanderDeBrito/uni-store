@@ -16,9 +16,9 @@ export const metadata = { title: "Reservas — UNI STORE" }
 
 const ESTILO_STATUS: Record<string, string> = {
   RETIRADA: "bg-neutral-900 text-white",
-  CANCELADA: "bg-neutral-100 text-neutral-400",
+  CANCELADA: "bg-muted text-texto-tenue",
   INADIMPLENTE: "bg-destructive/10 text-destructive",
-  RESERVADA: "border border-neutral-200 bg-neutral-50 text-neutral-700",
+  RESERVADA: "border border-linha bg-superficie-2 text-texto-medio",
 }
 
 export default async function ReservasPage({
@@ -124,12 +124,12 @@ export default async function ReservasPage({
                 <th className="th-label pr-6 text-right">Ações</th>
               </tr>
             </thead>
-            <tbody className="divide-y divide-neutral-100">
+            <tbody className="divide-y divide-linha-suave">
               {reservas.length === 0 && (
                 <tr>
                   <td colSpan={7} className="px-6 py-12 text-center">
                     <Ticket className="mx-auto mb-2 size-8 text-neutral-300" />
-                    <p className="text-sm text-neutral-400">
+                    <p className="text-sm text-texto-tenue">
                       {busca
                         ? "Nenhuma reserva encontrada para essa busca."
                         : "Nenhuma reserva registrada ainda."}
@@ -146,7 +146,7 @@ export default async function ReservasPage({
                 return (
                   <tr
                     key={r.id}
-                    className="transition-colors hover:bg-neutral-50/60"
+                    className="transition-colors hover:bg-superficie-2/60"
                   >
                     <td className="px-4 py-4 pl-6">
                       <span className="rounded-lg bg-neutral-900 px-2.5 py-1 font-mono text-xs font-bold text-white">
@@ -154,15 +154,15 @@ export default async function ReservasPage({
                       </span>
                     </td>
                     <td className="px-4 py-4">
-                      <p className="text-sm font-medium text-neutral-800">
+                      <p className="text-sm font-medium text-texto-forte">
                         {r.nome}
                       </p>
-                      <p className="text-xs text-neutral-400">
+                      <p className="text-xs text-texto-tenue">
                         {r.telefone}
                         {r.congregacao && ` · ${r.congregacao.nome}`}
                       </p>
                     </td>
-                    <td className="hidden max-w-64 px-4 py-4 text-sm text-neutral-600 md:table-cell">
+                    <td className="hidden max-w-64 px-4 py-4 text-sm text-texto-medio md:table-cell">
                       <p
                         className="truncate"
                         title={r.itens
@@ -179,16 +179,16 @@ export default async function ReservasPage({
                           )
                           .join(", ")}
                       </p>
-                      <p className="text-xs text-neutral-400">
+                      <p className="text-xs text-texto-tenue">
                         {pecas} peça{pecas === 1 ? "" : "s"}
                         {r.formaPagamento &&
                           ` · pretende ${labelFormaPagamento(r.formaPagamento)}`}
                       </p>
                     </td>
-                    <td className="hidden px-4 py-4 text-sm text-neutral-500 lg:table-cell">
+                    <td className="hidden px-4 py-4 text-sm text-texto-fraco lg:table-cell">
                       {r.evento.nome}
                     </td>
-                    <td className="px-4 py-4 text-right text-sm font-bold text-neutral-900">
+                    <td className="px-4 py-4 text-right text-sm font-bold text-texto-forte">
                       {formatarBRL(total)}
                     </td>
                     <td className="px-4 py-4">
@@ -224,7 +224,7 @@ export default async function ReservasPage({
                         </div>
                       )}
                       {r.status === "RETIRADA" && r.dataRetirada && (
-                        <span className="text-xs text-neutral-400">
+                        <span className="text-xs text-texto-tenue">
                           {r.dataRetirada.toLocaleDateString("pt-BR")}
                         </span>
                       )}

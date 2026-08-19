@@ -169,13 +169,13 @@ export function EditarProdutoDialog({
         </form>
 
         {/* Nova variação */}
-        <div className="mt-2 border-t border-neutral-100 pt-4">
+        <div className="mt-2 border-t border-linha-suave pt-4">
           <p className="eyebrow mb-2">Variações atuais</p>
           <div className="mb-4 flex flex-wrap gap-1.5">
             {produto.variacoes.map((v) => (
               <span
                 key={v.id}
-                className="rounded-md bg-neutral-100 px-2 py-1 text-xs text-neutral-600"
+                className="rounded-md bg-muted px-2 py-1 text-xs text-texto-medio"
               >
                 {descreverVariacao(v)} · {v.estoqueAtual}
               </span>
@@ -185,12 +185,12 @@ export function EditarProdutoDialog({
           <form action={novaAction} className="flex items-end gap-2">
             <input type="hidden" name="produtoId" value={produto.id} />
             <div className="flex-1 space-y-1">
-              <span className="text-xs text-neutral-400">Cor</span>
+              <span className="text-xs text-texto-tenue">Cor</span>
               <Input name="cor" placeholder="Bordô" />
             </div>
             {usaTamanho && (
               <div className="w-24 space-y-1">
-                <span className="text-xs text-neutral-400">Tamanho</span>
+                <span className="text-xs text-texto-tenue">Tamanho</span>
                 <NativeSelect name="tamanho" defaultValue="M">
                   {TAMANHOS.map((t) => (
                     <option key={t} value={t}>
@@ -201,7 +201,7 @@ export function EditarProdutoDialog({
               </div>
             )}
             <div className="w-20 space-y-1">
-              <span className="text-xs text-neutral-400">Qtd.</span>
+              <span className="text-xs text-texto-tenue">Qtd.</span>
               <Input name="quantidade" type="number" min={0} defaultValue={0} />
             </div>
             <Button type="submit" variant="outline" disabled={novaPending}>

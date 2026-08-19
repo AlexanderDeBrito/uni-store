@@ -40,7 +40,7 @@ function Campo({ rotulo, valor }: { rotulo: string; valor: string }) {
   return (
     <div>
       <p className="eyebrow mb-0.5">{rotulo}</p>
-      <p className="text-sm text-neutral-800">{valor}</p>
+      <p className="text-sm text-texto-forte">{valor}</p>
     </div>
   )
 }
@@ -67,12 +67,12 @@ export function VendasTabela({ vendas }: { vendas: VendaLinha[] }) {
                 <th className="th-label pr-6 text-right">Ações</th>
               </tr>
             </thead>
-            <tbody className="divide-y divide-neutral-100">
+            <tbody className="divide-y divide-linha-suave">
               {vendas.length === 0 && (
                 <tr>
                   <td
                     colSpan={8}
-                    className="px-6 py-12 text-center text-sm text-neutral-400"
+                    className="px-6 py-12 text-center text-sm text-texto-tenue"
                   >
                     Nenhuma venda encontrada.
                   </td>
@@ -82,37 +82,37 @@ export function VendasTabela({ vendas }: { vendas: VendaLinha[] }) {
                 <tr
                   key={v.id}
                   onClick={() => setSelecionada(v)}
-                  className="cursor-pointer transition-colors hover:bg-neutral-50/60"
+                  className="cursor-pointer transition-colors hover:bg-superficie-2/60"
                   title="Clique para ver os detalhes"
                 >
-                  <td className="px-4 py-4 pl-6 text-sm font-medium whitespace-nowrap text-neutral-400">
+                  <td className="px-4 py-4 pl-6 text-sm font-medium whitespace-nowrap text-texto-tenue">
                     {v.data}
                   </td>
                   <td className="px-4 py-4">
                     <div className="flex items-center gap-2.5">
-                      <span className="flex size-7 shrink-0 items-center justify-center rounded-full bg-neutral-100 text-xs font-semibold text-neutral-600">
+                      <span className="flex size-7 shrink-0 items-center justify-center rounded-full bg-muted text-xs font-semibold text-texto-medio">
                         {v.clienteNome.charAt(0).toUpperCase()}
                       </span>
                       <div className="min-w-0">
                         <p
-                          className="truncate text-sm font-medium text-neutral-800"
+                          className="truncate text-sm font-medium text-texto-forte"
                           title={v.clienteNome}
                         >
                           {v.clienteNome}
                         </p>
                         {v.cpf && (
-                          <p className="text-xs text-neutral-400">
+                          <p className="text-xs text-texto-tenue">
                             {formatarCpf(v.cpf)}
                           </p>
                         )}
                       </div>
                     </div>
                   </td>
-                  <td className="hidden px-4 py-4 text-sm text-neutral-500 lg:table-cell">
+                  <td className="hidden px-4 py-4 text-sm text-texto-fraco lg:table-cell">
                     {v.congregacao ?? "—"}
                   </td>
                   <td
-                    className="hidden max-w-52 truncate px-4 py-4 text-sm text-neutral-600 md:table-cell"
+                    className="hidden max-w-52 truncate px-4 py-4 text-sm text-texto-medio md:table-cell"
                     title={v.itens
                       .map((i) => `${i.quantidade}× ${i.descricao}`)
                       .join(", ")}
@@ -122,11 +122,11 @@ export function VendasTabela({ vendas }: { vendas: VendaLinha[] }) {
                       .join(", ")}
                   </td>
                   <td className="px-4 py-4">
-                    <span className="rounded-full border border-neutral-200 bg-neutral-50 px-2.5 py-1 text-xs font-semibold text-neutral-700">
+                    <span className="rounded-full border border-linha bg-superficie-2 px-2.5 py-1 text-xs font-semibold text-texto-medio">
                       {labelFormaPagamento(v.formaPagamento)}
                     </span>
                   </td>
-                  <td className="px-4 py-4 text-right text-sm font-bold text-neutral-900">
+                  <td className="px-4 py-4 text-right text-sm font-bold text-texto-forte">
                     {formatarBRL(v.total)}
                   </td>
                   <td className="hidden px-4 py-4 text-right text-sm sm:table-cell">
@@ -135,7 +135,7 @@ export function VendasTabela({ vendas }: { vendas: VendaLinha[] }) {
                         n/c
                       </span>
                     ) : (
-                      <span className="font-medium text-neutral-700">
+                      <span className="font-medium text-texto-medio">
                         {formatarBRL(v.lucroTotal)}
                       </span>
                     )}
@@ -205,7 +205,7 @@ export function VendasTabela({ vendas }: { vendas: VendaLinha[] }) {
                   {selecionada.evento && (
                     <div>
                       <p className="eyebrow mb-0.5">Evento</p>
-                      <p className="flex items-center gap-1.5 text-sm text-neutral-800">
+                      <p className="flex items-center gap-1.5 text-sm text-texto-forte">
                         <CalendarDays className="size-3.5" />
                         {selecionada.evento}
                       </p>
@@ -215,15 +215,15 @@ export function VendasTabela({ vendas }: { vendas: VendaLinha[] }) {
 
                 <div>
                   <p className="eyebrow mb-2">Itens</p>
-                  <div className="overflow-hidden rounded-xl border border-neutral-200">
+                  <div className="overflow-hidden rounded-xl border border-linha">
                     <table className="w-full text-sm">
-                      <tbody className="divide-y divide-neutral-100">
+                      <tbody className="divide-y divide-linha-suave">
                         {selecionada.itens.map((item, i) => (
                           <tr key={i}>
-                            <td className="px-3 py-2.5 text-neutral-800">
+                            <td className="px-3 py-2.5 text-texto-forte">
                               {item.descricao}
                             </td>
-                            <td className="px-3 py-2.5 text-right whitespace-nowrap text-neutral-500">
+                            <td className="px-3 py-2.5 text-right whitespace-nowrap text-texto-fraco">
                               {item.quantidade} × {formatarBRL(item.precoUnitario)}
                             </td>
                             <td className="px-3 py-2.5 text-right font-medium whitespace-nowrap">
@@ -242,7 +242,7 @@ export function VendasTabela({ vendas }: { vendas: VendaLinha[] }) {
 
                 <div className="flex items-end justify-between rounded-xl bg-neutral-950 p-4 text-white">
                   <div>
-                    <p className="text-xs tracking-widest text-neutral-400 uppercase">
+                    <p className="text-xs tracking-widest text-texto-tenue uppercase">
                       Total
                     </p>
                     <p className="text-2xl font-bold">
@@ -250,7 +250,7 @@ export function VendasTabela({ vendas }: { vendas: VendaLinha[] }) {
                     </p>
                   </div>
                   <div className="text-right">
-                    <p className="text-xs tracking-widest text-neutral-400 uppercase">
+                    <p className="text-xs tracking-widest text-texto-tenue uppercase">
                       Lucro
                     </p>
                     <p className="text-lg font-semibold">

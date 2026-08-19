@@ -155,16 +155,16 @@ export function RetiradaDialog({
             return (
               <div
                 key={item.id}
-                className="flex items-center gap-3 rounded-xl border border-neutral-200 p-3"
+                className="flex items-center gap-3 rounded-xl border border-linha p-3"
               >
                 <div className="min-w-0 flex-1">
                   <p
-                    className="truncate text-sm font-medium text-neutral-900"
+                    className="truncate text-sm font-medium text-texto-forte"
                     title={item.descricao}
                   >
                     {item.descricao}
                   </p>
-                  <p className="text-xs text-neutral-400">
+                  <p className="text-xs text-texto-tenue">
                     {formatarBRL(item.precoUnitario)} cada
                     {mudou && ` · reservou ${item.quantidade}`}
                   </p>
@@ -205,7 +205,7 @@ export function RetiradaDialog({
           <Label>Pagamento (pode dividir entre as formas)</Label>
           {FORMAS_PAGAMENTO.map((f) => (
             <div key={f.value} className="flex items-center gap-2">
-              <span className="w-20 shrink-0 text-sm text-neutral-600">
+              <span className="w-20 shrink-0 text-sm text-texto-medio">
                 {f.label}
               </span>
               <Input
@@ -235,18 +235,18 @@ export function RetiradaDialog({
 
         <div className="space-y-2 rounded-xl bg-neutral-950 p-4 text-white">
           <div className="flex items-center justify-between">
-            <span className="text-xs tracking-widest text-neutral-400 uppercase">
+            <span className="text-xs tracking-widest text-texto-tenue uppercase">
               Total
             </span>
             <span className="text-xl font-bold">{formatarBRL(total)}</span>
           </div>
           <div className="flex items-center justify-between text-sm">
-            <span className="text-neutral-400">Informado</span>
+            <span className="text-texto-tenue">Informado</span>
             <span>{formatarBRL(somaPagamentos)}</span>
           </div>
           {diferenca !== 0 && (
             <div className="flex items-center justify-between text-sm font-semibold">
-              <span className="text-neutral-400">
+              <span className="text-texto-tenue">
                 {diferenca > 0 ? "Falta" : "Excedeu"}
               </span>
               <span className={diferenca > 0 ? "text-amber-300" : "text-red-400"}>

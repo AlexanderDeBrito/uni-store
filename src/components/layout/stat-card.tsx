@@ -21,23 +21,23 @@ export function StatCard({
       <div className="flex items-start justify-between">
         <div
           className={`flex size-10 items-center justify-center rounded-xl ${
-            destaque ? "bg-neutral-900" : "bg-neutral-100"
+            destaque ? "bg-neutral-900" : "bg-muted"
           }`}
         >
           <Icone
-            className={`size-5 ${destaque ? "text-white" : "text-neutral-700"}`}
+            className={`size-5 ${destaque ? "text-white" : "text-texto-medio"}`}
           />
         </div>
         {marcador && (
-          <span className="rounded-full bg-neutral-100 px-2 py-0.5 text-xs font-medium text-neutral-500">
+          <span className="rounded-full bg-muted px-2 py-0.5 text-xs font-medium text-texto-fraco">
             {marcador}
           </span>
         )}
       </div>
       <div>
         <p className="eyebrow mb-1 tracking-wider">{etiqueta}</p>
-        <p className="text-2xl font-bold text-neutral-900">{valor}</p>
-        {detalhe && <p className="mt-1 text-xs text-neutral-400">{detalhe}</p>}
+        <p className="text-2xl font-bold text-texto-forte">{valor}</p>
+        {detalhe && <p className="mt-1 text-xs text-texto-tenue">{detalhe}</p>}
       </div>
     </div>
   )

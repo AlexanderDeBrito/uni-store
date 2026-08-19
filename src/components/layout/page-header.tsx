@@ -14,11 +14,11 @@ export function PageHeader({
     <div className="mb-6 flex flex-wrap items-start justify-between gap-3">
       <div>
         <p className="eyebrow mb-1">{eyebrow}</p>
-        <h1 className="text-2xl font-bold tracking-tight text-neutral-900">
+        <h1 className="text-2xl font-bold tracking-tight text-texto-forte">
           {titulo}
         </h1>
         {subtitulo && (
-          <p className="mt-0.5 text-sm text-neutral-500">{subtitulo}</p>
+          <p className="mt-0.5 text-sm text-texto-fraco">{subtitulo}</p>
         )}
       </div>
       {acao}

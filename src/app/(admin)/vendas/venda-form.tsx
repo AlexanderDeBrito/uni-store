@@ -64,9 +64,9 @@ function Secao({
   return (
     <section className="card-surface p-5">
       <div className="mb-4">
-        <h2 className="font-semibold text-neutral-900">{titulo}</h2>
+        <h2 className="font-semibold text-texto-forte">{titulo}</h2>
         {descricao && (
-          <p className="mt-0.5 text-xs text-neutral-400">{descricao}</p>
+          <p className="mt-0.5 text-xs text-texto-tenue">{descricao}</p>
         )}
       </div>
       {children}
@@ -240,7 +240,7 @@ export function VendaForm({
             <Label htmlFor="v-cpf" className="flex items-center gap-2">
               CPF
               {recorrente && (
-                <span className="flex items-center gap-1 text-xs font-normal text-neutral-500">
+                <span className="flex items-center gap-1 text-xs font-normal text-texto-fraco">
                   <UserCheck className="size-3.5" /> recorrente
                 </span>
               )}
@@ -259,7 +259,7 @@ export function VendaForm({
                 aria-invalid={!cpfValido}
               />
               {buscandoCpf && (
-                <Loader2 className="absolute top-1/2 right-2.5 size-4 -translate-y-1/2 animate-spin text-neutral-400" />
+                <Loader2 className="absolute top-1/2 right-2.5 size-4 -translate-y-1/2 animate-spin text-texto-tenue" />
               )}
             </div>
             {!cpfValido && (
@@ -410,7 +410,7 @@ export function VendaForm({
                     variant="ghost"
                     size="icon"
                     aria-label="Remover produto"
-                    className="text-neutral-400"
+                    className="text-texto-tenue"
                     disabled={itens.length === 1}
                     onClick={() =>
                       setItens((prev) => prev.filter((_, i) => i !== index))

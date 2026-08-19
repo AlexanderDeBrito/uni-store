@@ -39,9 +39,10 @@ model Congregacao {
   setorId String
   setor   Setor   @relation(fields: [setorId], references: [id])
 
-  clientes Cliente[]
-  vendas   Venda[]
-  reservas Reserva[]
+  clientes     Cliente[]
+  vendas       Venda[]
+  reservas     Reserva[]
+  solicitacoes Solicitacao[]
 
   @@unique([nome, setorId])
 }
@@ -121,14 +122,15 @@ model Variacao {
   cor       String  @default("")
   tamanho   String  @default("")
 
-  estoqueAtual Int @default(0) // cache; fonte de verdade é MovimentacaoEstoque
+  estoqueAtual     Int @default(0) // cache; fonte de verdade é MovimentacaoEstoque
   // Presas por reservas em aberto. Disponível = estoqueAtual - estoqueReservado.
   estoqueReservado Int @default(0)
 
-  movimentacoes  MovimentacaoEstoque[]
-  vendaItens     VendaItem[]
-  reservaItens   ReservaItem[]
-  eventoProdutos EventoProduto[]
+  movimentacoes    MovimentacaoEstoque[]
+  vendaItens       VendaItem[]
+  reservaItens     ReservaItem[]
+  eventoProdutos   EventoProduto[]
+  solicitacaoItens SolicitacaoItem[]
 
   @@unique([produtoId, cor, tamanho])
 }
@@ -186,22 +188,23 @@ enum StatusEvento {
 
 /// Evento (vigília, conferência, Copa...). Agrupa vendas, reservas e produção.
 model Evento {
-  id            String       @id @default(cuid())
-  nome          String
-  slug          String       @unique // usado no link público de reserva
-  descricao     String?
-  local         String?
-  dataInicio    DateTime
-  dataFim       DateTime?
-  prazoReserva  DateTime? // depois disso o link público fecha
-  status        StatusEvento @default(PLANEJADO)
-  criadoEm      DateTime     @default(now())
-  atualizadoEm  DateTime     @updatedAt
+  id           String       @id @default(cuid())
+  nome         String
+  slug         String       @unique // usado no link público de reserva
+  descricao    String?
+  local        String?
+  dataInicio   DateTime
+  dataFim      DateTime?
+  prazoReserva DateTime? // depois disso o link público fecha
+  status       StatusEvento @default(PLANEJADO)
+  criadoEm     DateTime     @default(now())
+  atualizadoEm DateTime     @updatedAt
 
-  vendas   Venda[]
-  reservas Reserva[]
-  pedidos  PedidoProducao[]
-  produtos EventoProduto[]
+  vendas       Venda[]
+  reservas     Reserva[]
+  pedidos      PedidoProducao[]
+  produtos     EventoProduto[]
+  solicitacoes Solicitacao[]
 }
 
 model Venda {
@@ -233,9 +236,9 @@ model Venda {
 }
 
 model VendaItem {
-  id            String  @id @default(cuid())
+  id            String   @id @default(cuid())
   vendaId       String
-  venda         Venda   @relation(fields: [vendaId], references: [id], onDelete: Cascade)
+  venda         Venda    @relation(fields: [vendaId], references: [id], onDelete: Cascade)
   variacaoId    String
   variacao      Variacao @relation(fields: [variacaoId], references: [id])
   quantidade    Int
@@ -277,9 +280,9 @@ model Reserva {
 }
 
 model ReservaItem {
-  id            String  @id @default(cuid())
+  id            String   @id @default(cuid())
   reservaId     String
-  reserva       Reserva @relation(fields: [reservaId], references: [id], onDelete: Cascade)
+  reserva       Reserva  @relation(fields: [reservaId], references: [id], onDelete: Cascade)
   variacaoId    String
   variacao      Variacao @relation(fields: [variacaoId], references: [id])
   quantidade    Int
@@ -290,13 +293,56 @@ model ReservaItem {
 
 /// Produtos oferecidos no link público de reserva de um evento.
 model EventoProduto {
-  id        String  @id @default(cuid())
-  eventoId  String
-  evento    Evento  @relation(fields: [eventoId], references: [id], onDelete: Cascade)
+  id         String   @id @default(cuid())
+  eventoId   String
+  evento     Evento   @relation(fields: [eventoId], references: [id], onDelete: Cascade)
   variacaoId String
   variacao   Variacao @relation(fields: [variacaoId], references: [id], onDelete: Cascade)
 
   @@unique([eventoId, variacaoId])
+}
+
+enum StatusSolicitacao {
+  ABERTA // recebida, ainda sendo consolidada
+  EM_PRODUCAO // virou pedido de produção
+  ATENDIDA // peças entregues à congregação
+  CANCELADA
+}
+
+/// Solicitação nominal que o líder faz pela congregação dele antes de um evento
+/// grande (conferência). Serve para dimensionar a produção: por isso NÃO prende
+/// estoque como a Reserva — na conferência as peças ainda nem foram fabricadas.
+model Solicitacao {
+  id            String            @id @default(cuid())
+  codigo        String            @unique // ex: S-0042
+  eventoId      String
+  evento        Evento            @relation(fields: [eventoId], references: [id], onDelete: Cascade)
+  congregacaoId String
+  congregacao   Congregacao       @relation(fields: [congregacaoId], references: [id])
+  liderNome     String
+  liderTelefone String
+  observacoes   String?
+  status        StatusSolicitacao @default(ABERTA)
+  criadoEm      DateTime          @default(now())
+  atualizadoEm  DateTime          @updatedAt
+
+  itens SolicitacaoItem[]
+
+  @@index([eventoId, status])
+}
+
+/// Uma linha por pessoa: é o "nome nominal" que o líder informa, para se saber
+/// exatamente quem pediu cada peça/tamanho.
+model SolicitacaoItem {
+  id            String      @id @default(cuid())
+  solicitacaoId String
+  solicitacao   Solicitacao @relation(fields: [solicitacaoId], references: [id], onDelete: Cascade)
+  pessoaNome    String
+  variacaoId    String
+  variacao      Variacao    @relation(fields: [variacaoId], references: [id])
+  quantidade    Int         @default(1)
+
+  @@index([solicitacaoId])
 }
 
 /// Permite dividir o pagamento (parte dinheiro, parte cartão, parte Pix).

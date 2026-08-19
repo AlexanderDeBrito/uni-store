@@ -42,7 +42,7 @@ export default async function ModelosPage() {
       {modelos.length === 0 ? (
         <div className="card-surface flex flex-col items-center gap-3 py-16 text-center">
           <FileText className="size-10 text-neutral-300" />
-          <p className="text-sm text-neutral-500">
+          <p className="text-sm text-texto-fraco">
             Nenhum modelo cadastrado ainda.
           </p>
           <ModeloDialog
@@ -60,7 +60,7 @@ export default async function ModelosPage() {
             const ehPdf = m.arquivoTipo === "application/pdf"
             return (
               <div key={m.id} className="card-surface overflow-hidden">
-                <div className="flex h-44 items-center justify-center bg-neutral-100">
+                <div className="flex h-44 items-center justify-center bg-muted">
                   {m.arquivoUrl && !ehPdf ? (
                     // eslint-disable-next-line @next/next/no-img-element
                     <img
@@ -73,7 +73,7 @@ export default async function ModelosPage() {
                       href={m.arquivoUrl}
                       target="_blank"
                       rel="noopener noreferrer"
-                      className="flex flex-col items-center gap-2 text-neutral-500 hover:text-neutral-800"
+                      className="flex flex-col items-center gap-2 text-texto-fraco hover:text-texto-forte"
                     >
                       <FileText className="size-10" />
                       <span className="text-xs font-medium underline">
@@ -91,12 +91,12 @@ export default async function ModelosPage() {
                   <div className="flex items-start justify-between gap-2">
                     <div className="min-w-0">
                       <p
-                        className="truncate font-semibold text-neutral-900"
+                        className="truncate font-semibold text-texto-forte"
                         title={m.nome}
                       >
                         {m.nome}
                       </p>
-                      <p className="mt-0.5 text-xs text-neutral-400">
+                      <p className="mt-0.5 text-xs text-texto-tenue">
                         {m._count.produtos} produto
                         {m._count.produtos === 1 ? "" : "s"}
                         {!m.ativo && " · inativo"}
@@ -106,14 +106,14 @@ export default async function ModelosPage() {
                       className={`shrink-0 rounded-full px-2 py-0.5 text-xs font-semibold ${
                         m.ativo
                           ? "bg-neutral-900 text-white"
-                          : "bg-neutral-100 text-neutral-500"
+                          : "bg-muted text-texto-fraco"
                       }`}
                     >
                       {m.ativo ? "Ativo" : "Inativo"}
                     </span>
                   </div>
                   {m.descricao && (
-                    <p className="mt-2 line-clamp-2 text-sm text-neutral-500">
+                    <p className="mt-2 line-clamp-2 text-sm text-texto-fraco">
                       {m.descricao}
                     </p>
                   )}

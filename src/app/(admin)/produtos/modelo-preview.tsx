@@ -30,7 +30,7 @@ export function ModeloPreview({ modelo }: { modelo: ModeloResumo }) {
         className="flex items-center gap-2.5 text-left transition-opacity hover:opacity-70"
         title="Ver arte do modelo"
       >
-        <span className="flex size-8 shrink-0 items-center justify-center overflow-hidden rounded-lg bg-neutral-100">
+        <span className="flex size-8 shrink-0 items-center justify-center overflow-hidden rounded-lg bg-muted">
           {modelo.arquivoUrl && !ehPdf ? (
             // eslint-disable-next-line @next/next/no-img-element
             <img
@@ -39,10 +39,10 @@ export function ModeloPreview({ modelo }: { modelo: ModeloResumo }) {
               className="size-full object-cover"
             />
           ) : (
-            <FileText className="size-4 text-neutral-500" />
+            <FileText className="size-4 text-texto-fraco" />
           )}
         </span>
-        <span className="text-sm font-medium text-neutral-900 underline-offset-2 hover:underline">
+        <span className="text-sm font-medium text-texto-forte underline-offset-2 hover:underline">
           {modelo.nome}
         </span>
       </button>
@@ -53,18 +53,18 @@ export function ModeloPreview({ modelo }: { modelo: ModeloResumo }) {
             <DialogTitle>{modelo.nome}</DialogTitle>
           </DialogHeader>
           {modelo.descricao && (
-            <p className="text-sm text-neutral-500">{modelo.descricao}</p>
+            <p className="text-sm text-texto-fraco">{modelo.descricao}</p>
           )}
           {!modelo.arquivoUrl && (
-            <div className="flex flex-col items-center gap-2 rounded-xl bg-neutral-50 py-12 text-neutral-400">
+            <div className="flex flex-col items-center gap-2 rounded-xl bg-superficie-2 py-12 text-texto-tenue">
               <ImageOff className="size-8" />
               <p className="text-sm">Nenhuma arte enviada para este modelo.</p>
             </div>
           )}
           {modelo.arquivoUrl && ehPdf && (
-            <div className="flex flex-col items-center gap-3 rounded-xl bg-neutral-50 py-10">
-              <FileText className="size-10 text-neutral-500" />
-              <p className="text-sm text-neutral-600">{modelo.arquivoNome}</p>
+            <div className="flex flex-col items-center gap-3 rounded-xl bg-superficie-2 py-10">
+              <FileText className="size-10 text-texto-fraco" />
+              <p className="text-sm text-texto-medio">{modelo.arquivoNome}</p>
               <a
                 href={modelo.arquivoUrl}
                 target="_blank"

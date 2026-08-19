@@ -43,7 +43,7 @@ function Campo({ rotulo, valor }: { rotulo: string; valor: string }) {
   return (
     <div>
       <p className="eyebrow mb-0.5">{rotulo}</p>
-      <p className="text-sm text-neutral-800">{valor}</p>
+      <p className="text-sm text-texto-forte">{valor}</p>
     </div>
   )
 }
@@ -73,7 +73,7 @@ export function CardProduto({
           title="Ver detalhes"
         >
           <ImagemProduto fonte={produto} alt={produto.nome} />
-          <span className="absolute top-2 left-2 rounded-full bg-white/90 px-2 py-0.5 text-[10px] font-semibold tracking-wider text-neutral-700 uppercase backdrop-blur">
+          <span className="absolute top-2 left-2 rounded-full bg-white/90 px-2 py-0.5 text-[10px] font-semibold tracking-wider text-texto-medio uppercase backdrop-blur">
             {labelCategoria(produto.categoria)}
           </span>
           {!produto.ativo && (
@@ -90,13 +90,13 @@ export function CardProduto({
             className="text-left"
           >
             <p
-              className="truncate font-semibold text-neutral-900 hover:underline"
+              className="truncate font-semibold text-texto-forte hover:underline"
               title={produto.nome}
             >
               {produto.nome}
             </p>
           </button>
-          <p className="mt-0.5 text-lg font-bold text-neutral-900">
+          <p className="mt-0.5 text-lg font-bold text-texto-forte">
             {formatarBRL(produto.precoVenda)}
           </p>
 
@@ -108,7 +108,7 @@ export function CardProduto({
                   className={`rounded-md px-1.5 py-0.5 text-[11px] font-medium ${
                     v.estoqueAtual - v.estoqueReservado <= 0
                       ? "bg-destructive/10 text-destructive"
-                      : "bg-neutral-100 text-neutral-600"
+                      : "bg-muted text-texto-medio"
                   }`}
                   title={`${descreverVariacao(v)}: ${v.estoqueAtual - v.estoqueReservado} disponível(is)`}
                 >
@@ -116,7 +116,7 @@ export function CardProduto({
                 </span>
               ))}
               {produto.variacoes.length > 4 && (
-                <span className="rounded-md bg-neutral-100 px-1.5 py-0.5 text-[11px] text-neutral-500">
+                <span className="rounded-md bg-muted px-1.5 py-0.5 text-[11px] text-texto-fraco">
                   +{produto.variacoes.length - 4}
                 </span>
               )}
@@ -124,7 +124,7 @@ export function CardProduto({
           )}
 
           <div className="mt-auto flex items-center justify-between gap-2 pt-4">
-            <span className="flex items-center gap-1.5 text-xs text-neutral-500">
+            <span className="flex items-center gap-1.5 text-xs text-texto-fraco">
               <Boxes className="size-3.5" />
               {disponivel} disp.
               {reservado > 0 && ` · ${reservado} res.`}
@@ -196,17 +196,17 @@ export function CardProduto({
               <p className="eyebrow mb-2">
                 Variações e estoque ({produto.variacoes.length})
               </p>
-              <div className="overflow-hidden rounded-xl border border-neutral-200">
+              <div className="overflow-hidden rounded-xl border border-linha">
                 <table className="w-full text-sm">
-                  <tbody className="divide-y divide-neutral-100">
+                  <tbody className="divide-y divide-linha-suave">
                     {produto.variacoes.map((v) => {
                       const disp = v.estoqueAtual - v.estoqueReservado
                       return (
                         <tr key={v.id}>
-                          <td className="px-3 py-2.5 text-neutral-800">
+                          <td className="px-3 py-2.5 text-texto-forte">
                             {descreverVariacao(v)}
                           </td>
-                          <td className="px-3 py-2.5 text-right text-neutral-500">
+                          <td className="px-3 py-2.5 text-right text-texto-fraco">
                             {v.estoqueReservado > 0 &&
                               `${v.estoqueReservado} reservada(s)`}
                           </td>
@@ -227,13 +227,13 @@ export function CardProduto({
 
             <div className="flex items-end justify-between rounded-xl bg-neutral-950 p-4 text-white">
               <div>
-                <p className="text-xs tracking-widest text-neutral-400 uppercase">
+                <p className="text-xs tracking-widest text-texto-tenue uppercase">
                   Em estoque
                 </p>
                 <p className="text-2xl font-bold">{estoque}</p>
               </div>
               <div className="text-right">
-                <p className="text-xs tracking-widest text-neutral-400 uppercase">
+                <p className="text-xs tracking-widest text-texto-tenue uppercase">
                   Disponível para venda
                 </p>
                 <p className="text-lg font-semibold">{disponivel}</p>

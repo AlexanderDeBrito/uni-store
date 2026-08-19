@@ -8,6 +8,7 @@ import {
   CalendarDays,
   ClipboardList,
   LayoutDashboard,
+  ListChecks,
   Package,
   ShoppingCart,
   Ticket,
@@ -35,6 +36,7 @@ const grupos = [
     titulo: "Eventos",
     itens: [
       { href: "/eventos", label: "Eventos", icon: CalendarDays },
+      { href: "/solicitacoes", label: "Solicitações", icon: ListChecks },
       { href: "/reservas", label: "Reservas", icon: Ticket },
     ],
   },
@@ -77,7 +79,7 @@ export function NavLinks({
                 className={cn(
                   "flex items-center gap-3 rounded-lg px-3 py-2.5 text-sm font-medium transition-colors",
                   ativo
-                    ? "bg-white text-neutral-950"
+                    ? "bg-primary text-neutral-950"
                     : "text-neutral-400 hover:bg-white/10 hover:text-white"
                 )}
               >

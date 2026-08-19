@@ -4,16 +4,29 @@ import { useState } from "react"
 import { Check, Copy } from "lucide-react"
 import { Button } from "@/components/ui/button"
 
-/** Copia o link público de reserva do evento para a área de transferência. */
-export function CopiarLink({ slug }: { slug: string }) {
+/**
+ * Copia um dos links públicos do evento.
+ *
+ * São dois: `/r/<slug>` para a reserva individual e `/solicitacao/<slug>` para
+ * a solicitação nominal que o líder faz pela congregação inteira.
+ */
+export function CopiarLink({
+  slug,
+  base = "r",
+  rotulo = "Link de reserva",
+}: {
+  slug: string
+  base?: "r" | "solicitacao"
+  rotulo?: string
+}) {
   const [copiado, setCopiado] = useState(false)
 
   async function copiar() {
-    const url = `${window.location.origin}/r/${slug}`
+    const url = `${window.location.origin}/${base}/${slug}`
     try {
       await navigator.clipboard.writeText(url)
     } catch {
-      window.prompt("Copie o link de reserva:", url)
+      window.prompt(`Copie o ${rotulo.toLowerCase()}:`, url)
       return
     }
     setCopiado(true)
@@ -26,7 +39,7 @@ export function CopiarLink({ slug }: { slug: string }) {
       size="sm"
       className="rounded-xl"
       onClick={copiar}
-      title="Copiar link público de reserva"
+      title={`Copiar ${rotulo.toLowerCase()}`}
     >
       {copiado ? (
         <>
@@ -34,7 +47,7 @@ export function CopiarLink({ slug }: { slug: string }) {
         </>
       ) : (
         <>
-          <Copy className="size-4" /> Link de reserva
+          <Copy className="size-4" /> {rotulo}
         </>
       )}
     </Button>

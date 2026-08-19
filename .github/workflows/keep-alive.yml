@@ -1,0 +1,26 @@
+name: Keep Supabase alive
+
+# O plano Free do Supabase pausa o projeto após ~7 dias sem nenhuma requisição.
+# Este job faz uma consulta trivial a cada 2 dias só para zerar esse contador.
+
+on:
+  schedule:
+    - cron: "0 12 */2 * *" # a cada 2 dias, 12:00 UTC (09:00 em Brasília)
+  workflow_dispatch: # permite disparar na mão pela aba Actions
+
+jobs:
+  ping:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Consulta no banco
+        env:
+          SUPABASE_DB_URL: ${{ secrets.SUPABASE_DB_URL }}
+        run: |
+          if [ -z "$SUPABASE_DB_URL" ]; then
+            echo "::error::Secret SUPABASE_DB_URL não configurado no repositório."
+            exit 1
+          fi
+          # O psql (libpq) rejeita os parâmetros do Prisma (pgbouncer, connection_limit),
+          # então corta tudo a partir do "?" da connection string.
+          PGURL="${SUPABASE_DB_URL%%\?*}"
+          psql "$PGURL" -v ON_ERROR_STOP=1 -c "select now() as ping;"

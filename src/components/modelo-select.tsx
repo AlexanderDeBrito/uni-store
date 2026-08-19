@@ -101,7 +101,7 @@ export function ModeloSelect({
   if (criando) {
     return (
       <div className="space-y-2 rounded-xl border border-neutral-300 border-dashed p-3">
-        <p className="text-xs font-medium text-neutral-600">Novo modelo</p>
+        <p className="text-xs font-medium text-texto-medio">Novo modelo</p>
         <Input
           autoFocus
           value={nome}
@@ -123,13 +123,13 @@ export function ModeloSelect({
               const arquivo = e.target.files?.[0]
               if (arquivo) aoEscolherArte(arquivo)
             }}
-            className="h-9 text-xs file:mr-2 file:rounded file:border-0 file:bg-neutral-100 file:px-2 file:py-0.5 file:text-xs"
+            className="h-9 text-xs file:mr-2 file:rounded file:border-0 file:bg-muted file:px-2 file:py-0.5 file:text-xs"
           />
           {enviandoArte && (
-            <Loader2 className="size-4 shrink-0 animate-spin text-neutral-400" />
+            <Loader2 className="size-4 shrink-0 animate-spin text-texto-tenue" />
           )}
           {arte && !enviandoArte && (
-            <Check className="size-4 shrink-0 text-neutral-700" />
+            <Check className="size-4 shrink-0 text-texto-medio" />
           )}
         </div>
         <div className="flex justify-end gap-2">

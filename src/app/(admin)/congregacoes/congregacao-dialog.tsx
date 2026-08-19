@@ -90,7 +90,7 @@ export function CongregacaoDialog({
             />
           </div>
           <div className="space-y-2">
-            <Label htmlFor="cong-lider">Nome do Líder de Jovens *</Label>
+            <Label htmlFor="cong-lider">Nome do Líder de Jovens</Label>
             <Input
               id="cong-lider"
               name="lider"

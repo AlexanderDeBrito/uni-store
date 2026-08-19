@@ -121,14 +121,14 @@ export function ProdutoDialog({
                     "rounded-xl border p-3 text-left transition-colors",
                     cat === c.value
                       ? "border-neutral-900 bg-neutral-900 text-white"
-                      : "border-neutral-200 hover:bg-neutral-50"
+                      : "border-linha hover:bg-superficie-2"
                   )}
                 >
                   <span className="block text-sm font-semibold">{c.label}</span>
                   <span
                     className={cn(
                       "mt-0.5 block text-[11px] leading-tight",
-                      cat === c.value ? "text-neutral-300" : "text-neutral-400"
+                      cat === c.value ? "text-neutral-300" : "text-texto-tenue"
                     )}
                   >
                     {c.descricao}
@@ -191,7 +191,7 @@ export function ProdutoDialog({
             <div className="space-y-3">
               <div>
                 <Label>Cores, tamanhos e quantidades *</Label>
-                <p className="mt-0.5 text-xs text-neutral-400">
+                <p className="mt-0.5 text-xs text-texto-tenue">
                   Cadastre todas as combinações de uma vez — cada linha vira uma
                   variação com seu próprio estoque.
                 </p>
@@ -200,7 +200,7 @@ export function ProdutoDialog({
                 <div key={index} className="flex items-end gap-2">
                   <div className="flex-1 space-y-1">
                     {index === 0 && (
-                      <span className="text-xs text-neutral-400">Cor</span>
+                      <span className="text-xs text-texto-tenue">Cor</span>
                     )}
                     <Input
                       value={v.cor}
@@ -211,7 +211,7 @@ export function ProdutoDialog({
                   </div>
                   <div className="w-28 space-y-1">
                     {index === 0 && (
-                      <span className="text-xs text-neutral-400">Tamanho</span>
+                      <span className="text-xs text-texto-tenue">Tamanho</span>
                     )}
                     <NativeSelect
                       value={v.tamanho}
@@ -229,7 +229,7 @@ export function ProdutoDialog({
                   </div>
                   <div className="w-24 space-y-1">
                     {index === 0 && (
-                      <span className="text-xs text-neutral-400">Qtd.</span>
+                      <span className="text-xs text-texto-tenue">Qtd.</span>
                     )}
                     <InputNumero
                       min={0}
@@ -300,7 +300,7 @@ export function ProdutoDialog({
 
           {/* Alimento: unidade ou litros com cálculo por copo */}
           {cat === "ALIMENTO" && (
-            <div className="space-y-4 rounded-xl border border-neutral-200 p-4">
+            <div className="space-y-4 rounded-xl border border-linha p-4">
               <div className="space-y-2">
                 <Label htmlFor="p-unidade">Tipo de quantidade *</Label>
                 <NativeSelect
@@ -353,12 +353,12 @@ export function ProdutoDialog({
                     </div>
                   </div>
                   <div className="flex items-center justify-between rounded-lg bg-neutral-950 px-4 py-3 text-white">
-                    <span className="text-xs tracking-widest text-neutral-400 uppercase">
+                    <span className="text-xs tracking-widest text-texto-tenue uppercase">
                       Porções calculadas
                     </span>
                     <span className="text-xl font-bold">{porcoes}</span>
                   </div>
-                  <p className="text-xs text-neutral-400">
+                  <p className="text-xs text-texto-tenue">
                     {litros} L ÷ {ml} ml = {porcoes} copos, que entram no estoque.
                   </p>
                 </>
@@ -379,7 +379,7 @@ export function ProdutoDialog({
             campoTipo="imagemTipo"
             disponivel={uploadDisponivel}
           />
-          <p className="-mt-1 text-xs text-neutral-400">
+          <p className="-mt-1 text-xs text-texto-tenue">
             Sem imagem própria, o card usa a arte do modelo.
           </p>
 

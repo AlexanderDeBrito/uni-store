@@ -2,6 +2,7 @@ import { notFound } from "next/navigation"
 import { CalendarDays, Clock, MapPin } from "lucide-react"
 import { db } from "@/lib/db"
 import { descreverVariacao } from "@/lib/produto"
+import { MarcaCompleta } from "@/components/layout/marca"
 import { ReservaForm } from "./reserva-form"
 
 export const dynamic = "force-dynamic"
@@ -63,11 +64,9 @@ export default async function ReservaPublicaPage({
   return (
     <main className="flex min-h-screen flex-col bg-neutral-950 px-4 py-10">
       <div className="mx-auto w-full max-w-lg">
-        <div className="mb-8 text-center">
-          <p className="text-xs font-semibold tracking-[0.3em] text-neutral-500 uppercase">
-            UNI STORE
-          </p>
-          <h1 className="mt-3 text-3xl font-bold text-white">{evento.nome}</h1>
+        <div className="mb-8 flex flex-col items-center text-center">
+          <MarcaCompleta tamanho={96} priority />
+          <h1 className="mt-5 text-3xl font-bold text-white">{evento.nome}</h1>
           {evento.descricao && (
             <p className="mt-2 text-sm text-neutral-400">{evento.descricao}</p>
           )}

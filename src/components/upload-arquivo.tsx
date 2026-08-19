@@ -105,10 +105,10 @@ export function UploadArquivo({
       )}
 
       {enviado ? (
-        <div className="flex items-center gap-2 rounded-xl border border-neutral-200 bg-neutral-50 p-2.5">
-          <span className="flex size-9 shrink-0 items-center justify-center overflow-hidden rounded-lg bg-white">
+        <div className="flex items-center gap-2 rounded-xl border border-linha bg-superficie-2 p-2.5">
+          <span className="flex size-9 shrink-0 items-center justify-center overflow-hidden rounded-lg bg-superficie">
             {enviado.tipo === "application/pdf" ? (
-              <FileText className="size-4 text-neutral-500" />
+              <FileText className="size-4 text-texto-fraco" />
             ) : (
               // eslint-disable-next-line @next/next/no-img-element
               <img
@@ -120,12 +120,12 @@ export function UploadArquivo({
           </span>
           <div className="min-w-0 flex-1">
             <p
-              className="truncate text-sm font-medium text-neutral-800"
+              className="truncate text-sm font-medium text-texto-forte"
               title={enviado.nome}
             >
               {enviado.nome}
             </p>
-            <p className="flex items-center gap-1 text-xs text-neutral-500">
+            <p className="flex items-center gap-1 text-xs text-texto-fraco">
               <Check className="size-3" /> enviado
             </p>
           </div>
@@ -151,10 +151,10 @@ export function UploadArquivo({
               const arquivo = e.target.files?.[0]
               if (arquivo) aoEscolher(arquivo)
             }}
-            className="file:mr-3 file:rounded-md file:border-0 file:bg-neutral-100 file:px-3 file:py-1 file:text-sm"
+            className="file:mr-3 file:rounded-md file:border-0 file:bg-muted file:px-3 file:py-1 file:text-sm"
           />
           {enviando && (
-            <span className="absolute inset-y-0 right-2.5 flex items-center gap-1.5 bg-white pl-2 text-xs text-neutral-500">
+            <span className="absolute inset-y-0 right-2.5 flex items-center gap-1.5 bg-superficie pl-2 text-xs text-texto-fraco">
               <Loader2 className="size-3.5 animate-spin" /> enviando…
             </span>
           )}
@@ -162,7 +162,7 @@ export function UploadArquivo({
       )}
 
       {arquivoAtual && !enviado && (
-        <p className="flex items-center gap-1.5 text-xs text-neutral-500">
+        <p className="flex items-center gap-1.5 text-xs text-texto-fraco">
           <Upload className="size-3 shrink-0" />
           <span className="truncate" title={arquivoAtual}>
             Atual: {arquivoAtual}

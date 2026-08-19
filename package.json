@@ -9,6 +9,7 @@
     "lint": "eslint",
     "db:migrate": "prisma migrate dev",
     "db:seed": "prisma db seed",
+    "db:reset": "prisma db seed -- --reset",
     "db:studio": "prisma studio",
     "postinstall": "prisma generate"
   },

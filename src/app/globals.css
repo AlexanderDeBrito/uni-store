@@ -39,6 +39,18 @@
   --color-popover: var(--popover);
   --color-card-foreground: var(--card-foreground);
   --color-card: var(--card);
+  /* Rampa neutra semântica. No claro vale exatamente o que o app já usava
+     (bg-white, neutral-50/100/200/400/500/600/900); no escuro vem do molde.
+     Existe para que trocar de tema não exija dark: em cada classe. */
+  --color-fundo-app: var(--fundo-app);
+  --color-superficie: var(--superficie);
+  --color-superficie-2: var(--superficie-2);
+  --color-linha: var(--linha);
+  --color-linha-suave: var(--linha-suave);
+  --color-texto-forte: var(--texto-forte);
+  --color-texto-medio: var(--texto-medio);
+  --color-texto-fraco: var(--texto-fraco);
+  --color-texto-tenue: var(--texto-tenue);
   --radius-sm: calc(var(--radius) * 0.6);
   --radius-md: calc(var(--radius) * 0.8);
   --radius-lg: var(--radius);
@@ -55,66 +67,88 @@
   --card-foreground: oklch(0.145 0 0);
   --popover: oklch(1 0 0);
   --popover-foreground: oklch(0.145 0 0);
-  --primary: oklch(0.145 0 0);
-  --primary-foreground: oklch(0.985 0 0);
+  /* Laranja da marca (#FF8201). O texto sobre ele é quase-preto: branco sobre
+     este laranja dá só 2,5:1 de contraste e reprova em AA. */
+  --primary: oklch(0.735 0.184 53.8);
+  --primary-foreground: oklch(0.145 0 0);
   --secondary: oklch(0.97 0 0);
   --secondary-foreground: oklch(0.205 0 0);
   --muted: oklch(0.97 0 0);
   --muted-foreground: oklch(0.556 0 0);
-  --accent: oklch(0.97 0 0);
-  --accent-foreground: oklch(0.205 0 0);
+  --accent: oklch(0.97 0.022 69.8);
+  --accent-foreground: oklch(0.575 0.144 53.8);
   --destructive: oklch(0.577 0.245 27.325);
   --border: oklch(0.922 0 0);
   --input: oklch(0.922 0 0);
-  --ring: oklch(0.556 0 0);
-  --chart-1: oklch(0.87 0 0);
-  --chart-2: oklch(0.556 0 0);
-  --chart-3: oklch(0.439 0 0);
-  --chart-4: oklch(0.371 0 0);
-  --chart-5: oklch(0.269 0 0);
+  --ring: oklch(0.735 0.184 53.8);
+  --chart-1: oklch(0.735 0.184 53.8);
+  --chart-2: oklch(0.666 0.168 53.6);
+  --chart-3: oklch(0.575 0.144 53.8);
+  --chart-4: oklch(0.907 0.07 70.2);
+  --chart-5: oklch(0.556 0 0);
   --radius: 0.5rem;
+  --fundo-app: oklch(0.985 0 0); /* neutral-50 — área de conteúdo */
+  --superficie: oklch(1 0 0); /* bg-white */
+  --superficie-2: oklch(0.985 0 0); /* neutral-50 */
+  --linha: oklch(0.922 0 0); /* neutral-200 */
+  --linha-suave: oklch(0.97 0 0); /* neutral-100 */
+  --texto-forte: oklch(0.205 0 0); /* neutral-900 */
+  --texto-medio: oklch(0.439 0 0); /* neutral-600 */
+  --texto-fraco: oklch(0.556 0 0); /* neutral-500 */
+  --texto-tenue: oklch(0.708 0 0); /* neutral-400 */
   --sidebar: oklch(0.145 0 0);
   --sidebar-foreground: oklch(0.985 0 0);
-  --sidebar-primary: oklch(0.985 0 0);
-  --sidebar-primary-foreground: oklch(0.985 0 0);
-  --sidebar-accent: oklch(0.97 0 0);
-  --sidebar-accent-foreground: oklch(0.205 0 0);
-  --sidebar-border: oklch(0.922 0 0);
-  --sidebar-ring: oklch(0.708 0 0);
-}
-
-.dark {
-  --background: oklch(0.145 0 0);
-  --foreground: oklch(0.985 0 0);
-  --card: oklch(0.205 0 0);
-  --card-foreground: oklch(0.985 0 0);
-  --popover: oklch(0.205 0 0);
-  --popover-foreground: oklch(0.985 0 0);
-  --primary: oklch(0.922 0 0);
-  --primary-foreground: oklch(0.205 0 0);
-  --secondary: oklch(0.269 0 0);
-  --secondary-foreground: oklch(0.985 0 0);
-  --muted: oklch(0.269 0 0);
-  --muted-foreground: oklch(0.708 0 0);
-  --accent: oklch(0.269 0 0);
-  --accent-foreground: oklch(0.985 0 0);
-  --destructive: oklch(0.704 0.191 22.216);
-  --border: oklch(1 0 0 / 10%);
-  --input: oklch(1 0 0 / 15%);
-  --ring: oklch(0.556 0 0);
-  --chart-1: oklch(0.87 0 0);
-  --chart-2: oklch(0.556 0 0);
-  --chart-3: oklch(0.439 0 0);
-  --chart-4: oklch(0.371 0 0);
-  --chart-5: oklch(0.269 0 0);
-  --sidebar: oklch(0.205 0 0);
-  --sidebar-foreground: oklch(0.985 0 0);
-  --sidebar-primary: oklch(0.488 0.243 264.376);
-  --sidebar-primary-foreground: oklch(0.985 0 0);
+  --sidebar-primary: oklch(0.735 0.184 53.8);
+  --sidebar-primary-foreground: oklch(0.145 0 0);
   --sidebar-accent: oklch(0.269 0 0);
   --sidebar-accent-foreground: oklch(0.985 0 0);
   --sidebar-border: oklch(1 0 0 / 10%);
-  --sidebar-ring: oklch(0.556 0 0);
+  --sidebar-ring: oklch(0.735 0.184 53.8);
+}
+
+.dark {
+  /* Paleta do molde: fundo #0A0A0A, cards #111111, elevado #161616,
+     linhas #1E1E1E/#2A2A2A, texto #E8E8E8→#4A4A4A, laranja da marca. */
+  --background: oklch(0.145 0 0); /* #0A0A0A */
+  --foreground: oklch(0.925 0 0); /* #E8E8E8 */
+  --card: oklch(0.183 0 0); /* #111111 */
+  --card-foreground: oklch(0.925 0 0);
+  --popover: oklch(0.215 0 0); /* #161616 */
+  --popover-foreground: oklch(0.925 0 0);
+  --primary: oklch(0.735 0.184 53.8);
+  --primary-foreground: oklch(0.145 0 0);
+  --secondary: oklch(0.235 0 0); /* #1A1A1A */
+  --secondary-foreground: oklch(0.925 0 0);
+  --muted: oklch(0.235 0 0);
+  --muted-foreground: oklch(0.635 0 0); /* #8A8A8A */
+  --accent: oklch(0.255 0 0); /* #1E1E1E */
+  --accent-foreground: oklch(0.925 0 0);
+  --destructive: oklch(0.637 0.208 25.3); /* #EF4444 */
+  --border: oklch(0.255 0 0); /* #1E1E1E */
+  --input: oklch(0.295 0 0); /* #2A2A2A */
+  --ring: oklch(0.735 0.184 53.8);
+  --chart-1: oklch(0.735 0.184 53.8);
+  --chart-2: oklch(0.666 0.168 53.6);
+  --chart-3: oklch(0.907 0.07 70.2);
+  --chart-4: oklch(0.575 0.144 53.8);
+  --chart-5: oklch(0.635 0 0);
+  --fundo-app: oklch(0.175 0 0); /* #0F0F0F — mais escuro que os cards */
+  --superficie: oklch(0.183 0 0); /* #111111 */
+  --superficie-2: oklch(0.215 0 0); /* #161616 */
+  --linha: oklch(0.295 0 0); /* #2A2A2A */
+  --linha-suave: oklch(0.255 0 0); /* #1E1E1E */
+  --texto-forte: oklch(1 0 0); /* #FFFFFF */
+  --texto-medio: oklch(0.855 0 0); /* #D0D0D0 */
+  --texto-fraco: oklch(0.635 0 0); /* #8A8A8A */
+  --texto-tenue: oklch(0.455 0 0); /* #5A5A5A */
+  --sidebar: oklch(0.183 0 0); /* #111111 */
+  --sidebar-foreground: oklch(0.925 0 0);
+  --sidebar-primary: oklch(0.735 0.184 53.8);
+  --sidebar-primary-foreground: oklch(0.145 0 0);
+  --sidebar-accent: oklch(0.235 0 0);
+  --sidebar-accent-foreground: oklch(0.925 0 0);
+  --sidebar-border: oklch(0.255 0 0);
+  --sidebar-ring: oklch(0.735 0.184 53.8);
 }
 
 @layer base {
@@ -140,16 +174,16 @@
 @layer components {
   /* Cartão do design: cantos suaves, borda leve e sombra discreta. */
   .card-surface {
-    @apply rounded-2xl border border-neutral-200/80 bg-white shadow-[0_1px_3px_0_rgba(0,0,0,0.05),0_1px_2px_-1px_rgba(0,0,0,0.03)];
+    @apply rounded-2xl border border-linha/80 bg-superficie shadow-[0_1px_3px_0_rgba(0,0,0,0.05),0_1px_2px_-1px_rgba(0,0,0,0.03)];
   }
 
   /* Rótulo-etiqueta acima dos títulos de página e dos cards de indicador. */
   .eyebrow {
-    @apply text-xs font-semibold uppercase tracking-widest text-neutral-400;
+    @apply text-xs font-semibold uppercase tracking-widest text-texto-tenue;
   }
 
   /* Cabeçalho de tabela do design: caixa alta, fina, sobre fundo levíssimo. */
   .th-label {
-    @apply bg-neutral-50/70 px-4 py-3 text-left text-xs font-semibold uppercase tracking-wider text-neutral-400;
+    @apply bg-superficie-2/70 px-4 py-3 text-left text-xs font-semibold uppercase tracking-wider text-texto-tenue;
   }
 }

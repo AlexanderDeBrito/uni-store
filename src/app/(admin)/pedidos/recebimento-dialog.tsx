@@ -89,16 +89,16 @@ export function RecebimentoDialog({
             return (
               <div
                 key={item.id}
-                className="flex items-center gap-3 rounded-xl border border-neutral-200 p-3"
+                className="flex items-center gap-3 rounded-xl border border-linha p-3"
               >
                 <div className="min-w-0 flex-1">
                   <p
-                    className="truncate text-sm font-medium text-neutral-900"
+                    className="truncate text-sm font-medium text-texto-forte"
                     title={`${item.modelo} ${item.cor} — ${item.tamanho}`}
                   >
                     {item.modelo} {item.cor} — {item.tamanho}
                   </p>
-                  <p className="text-xs text-neutral-400">
+                  <p className="text-xs text-texto-tenue">
                     Pedido: {item.quantidadePedida}
                     {item.quantidadeRecebida > 0 &&
                       ` · já recebido: ${item.quantidadeRecebida}`}
@@ -124,9 +124,9 @@ export function RecebimentoDialog({
           })}
         </div>
 
-        <div className="flex items-center justify-between rounded-xl bg-neutral-100 px-4 py-3 text-sm">
-          <span className="text-neutral-500">Total recebido</span>
-          <span className="font-bold text-neutral-900">
+        <div className="flex items-center justify-between rounded-xl bg-muted px-4 py-3 text-sm">
+          <span className="text-texto-fraco">Total recebido</span>
+          <span className="font-bold text-texto-forte">
             {totalRecebido} de {totalPedido} peças
           </span>
         </div>

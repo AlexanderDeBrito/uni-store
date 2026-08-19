@@ -148,7 +148,7 @@ export function PedidoDialog({
             {itens.map((item, index) => (
               <div key={index} className="flex items-end gap-2">
                 <div className="flex-1 space-y-1">
-                  <span className="text-xs text-neutral-400">Modelo</span>
+                  <span className="text-xs text-texto-tenue">Modelo</span>
                   <NativeSelect
                     value={item.modeloId}
                     onChange={(e) =>
@@ -167,7 +167,7 @@ export function PedidoDialog({
                   </NativeSelect>
                 </div>
                 <div className="w-28 space-y-1">
-                  <span className="text-xs text-neutral-400">Cor</span>
+                  <span className="text-xs text-texto-tenue">Cor</span>
                   <Input
                     value={item.cor}
                     onChange={(e) => atualizar(index, { cor: e.target.value })}
@@ -176,7 +176,7 @@ export function PedidoDialog({
                   />
                 </div>
                 <div className="w-24 space-y-1">
-                  <span className="text-xs text-neutral-400">Tam.</span>
+                  <span className="text-xs text-texto-tenue">Tam.</span>
                   <NativeSelect
                     value={item.tamanho}
                     onChange={(e) =>
@@ -192,7 +192,7 @@ export function PedidoDialog({
                   </NativeSelect>
                 </div>
                 <div className="w-20 space-y-1">
-                  <span className="text-xs text-neutral-400">Qtd.</span>
+                  <span className="text-xs text-texto-tenue">Qtd.</span>
                   <InputNumero
                     min={1}
                     valor={item.quantidadePedida}
@@ -256,7 +256,7 @@ export function PedidoDialog({
                 inputMode="decimal"
                 placeholder="R$ 0,00"
               />
-              <p className="text-xs text-neutral-400">
+              <p className="text-xs text-texto-tenue">
                 Usado ao criar produtos novos no recebimento.
               </p>
             </div>
@@ -264,13 +264,13 @@ export function PedidoDialog({
 
           <div className="flex items-center justify-between rounded-xl bg-neutral-950 p-4 text-white">
             <div>
-              <p className="text-xs tracking-widest text-neutral-400 uppercase">
+              <p className="text-xs tracking-widest text-texto-tenue uppercase">
                 Total de peças
               </p>
               <p className="text-xl font-bold">{totalPecas}</p>
             </div>
             <div className="text-right">
-              <p className="text-xs tracking-widest text-neutral-400 uppercase">
+              <p className="text-xs tracking-widest text-texto-tenue uppercase">
                 Valor total
               </p>
               <p className="text-2xl font-bold">{formatarBRL(valorTotal)}</p>

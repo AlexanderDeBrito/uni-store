@@ -111,12 +111,12 @@ export default async function EstoquePage({
                 <th className="th-label pr-6 text-right">Disponível</th>
               </tr>
             </thead>
-            <tbody className="divide-y divide-neutral-100">
+            <tbody className="divide-y divide-linha-suave">
               {variacoes.length === 0 && (
                 <tr>
                   <td
                     colSpan={6}
-                    className="px-6 py-12 text-center text-sm text-neutral-400"
+                    className="px-6 py-12 text-center text-sm text-texto-tenue"
                   >
                     Nenhuma variação encontrada. Cadastre produtos para
                     controlar o estoque.
@@ -129,33 +129,33 @@ export default async function EstoquePage({
                 return (
                   <tr
                     key={v.id}
-                    className="transition-colors hover:bg-neutral-50/60"
+                    className="transition-colors hover:bg-superficie-2/60"
                   >
                     <td className="px-4 py-4 pl-6">
                       <div className="flex items-center gap-2.5">
-                        <span className="flex size-8 shrink-0 items-center justify-center rounded-lg bg-neutral-100">
-                          <Boxes className="size-4 text-neutral-500" />
+                        <span className="flex size-8 shrink-0 items-center justify-center rounded-lg bg-muted">
+                          <Boxes className="size-4 text-texto-fraco" />
                         </span>
-                        <span className="text-sm font-medium text-neutral-900">
+                        <span className="text-sm font-medium text-texto-forte">
                           {v.produto.nome}
                         </span>
                       </div>
                     </td>
-                    <td className="px-4 py-4 text-sm text-neutral-600">
+                    <td className="px-4 py-4 text-sm text-texto-medio">
                       {descreverVariacao(v)}
                     </td>
-                    <td className="hidden px-4 py-4 text-right text-sm text-neutral-400 sm:table-cell">
+                    <td className="hidden px-4 py-4 text-right text-sm text-texto-tenue sm:table-cell">
                       {s.entradas}
                     </td>
-                    <td className="hidden px-4 py-4 text-right text-sm text-neutral-400 sm:table-cell">
+                    <td className="hidden px-4 py-4 text-right text-sm text-texto-tenue sm:table-cell">
                       {s.saidas}
                     </td>
-                    <td className="px-4 py-4 text-right text-sm text-neutral-500">
+                    <td className="px-4 py-4 text-right text-sm text-texto-fraco">
                       {v.estoqueReservado > 0 ? v.estoqueReservado : "—"}
                     </td>
                     <td
                       className={`px-4 py-4 pr-6 text-right text-sm font-bold ${
-                        disponivel <= 0 ? "text-destructive" : "text-neutral-900"
+                        disponivel <= 0 ? "text-destructive" : "text-texto-forte"
                       }`}
                     >
                       {disponivel}

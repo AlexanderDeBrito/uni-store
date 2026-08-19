@@ -11,7 +11,8 @@ const congregacaoSchema = z.object({
   id: z.string().optional(),
   nome: z.string().trim().min(1, "Informe o nome da congregação"),
   setorId: z.string().min(1, "Selecione o setor"),
-  lider: z.string().trim().min(1, "Informe o nome do líder de jovens"),
+  // Pode ficar vazio: parte das congregações ainda não tem líder definido.
+  lider: z.string().trim(),
   ativo: z.boolean(),
 })
 

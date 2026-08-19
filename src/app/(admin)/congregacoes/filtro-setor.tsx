@@ -22,7 +22,7 @@ export function FiltroSetor({
           router.replace(v ? `${pathname}?setor=${v}` : pathname)
         }}
         aria-label="Filtrar por setor"
-        className="bg-white"
+        className="bg-superficie"
       >
         <option value="">Todos os setores</option>
         {setores.map((s) => (

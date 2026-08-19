@@ -32,7 +32,7 @@ export function FiltrosCatalogo({ resultados }: { resultados: number }) {
             "rounded-full px-3.5 py-1.5 text-sm font-medium transition-colors",
             categoriaAtual === ""
               ? "bg-neutral-900 text-white"
-              : "bg-neutral-100 text-neutral-600 hover:bg-neutral-200"
+              : "bg-muted text-texto-medio hover:bg-neutral-200"
           )}
         >
           Todos
@@ -47,7 +47,7 @@ export function FiltrosCatalogo({ resultados }: { resultados: number }) {
               "rounded-full px-3.5 py-1.5 text-sm font-medium transition-colors",
               categoriaAtual === c.value
                 ? "bg-neutral-900 text-white"
-                : "bg-neutral-100 text-neutral-600 hover:bg-neutral-200"
+                : "bg-muted text-texto-medio hover:bg-neutral-200"
             )}
           >
             {c.label}
@@ -57,7 +57,7 @@ export function FiltrosCatalogo({ resultados }: { resultados: number }) {
 
       <div className="flex flex-wrap items-center gap-2">
         <div className="relative w-full sm:w-72">
-          <Search className="pointer-events-none absolute top-1/2 left-3 size-4 -translate-y-1/2 text-neutral-400" />
+          <Search className="pointer-events-none absolute top-1/2 left-3 size-4 -translate-y-1/2 text-texto-tenue" />
           <Input
             placeholder="Buscar por nome do produto"
             defaultValue={params.get("q") ?? ""}
@@ -66,10 +66,10 @@ export function FiltrosCatalogo({ resultados }: { resultados: number }) {
               if (timer.current) clearTimeout(timer.current)
               timer.current = setTimeout(() => aplicar("q", valor), 350)
             }}
-            className="h-10 rounded-xl bg-white pl-9"
+            className="h-10 rounded-xl bg-superficie pl-9"
           />
         </div>
-        <span className="ml-auto text-sm text-neutral-400">
+        <span className="ml-auto text-sm text-texto-tenue">
           {resultados} produto{resultados === 1 ? "" : "s"}
         </span>
       </div>

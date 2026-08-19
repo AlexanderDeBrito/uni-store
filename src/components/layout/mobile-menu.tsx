@@ -1,7 +1,7 @@
 "use client"
 
 import { useState } from "react"
-import { Menu, Store } from "lucide-react"
+import { Menu } from "lucide-react"
 import { Button } from "@/components/ui/button"
 import {
   Sheet,
@@ -10,6 +10,7 @@ import {
   SheetTitle,
   SheetTrigger,
 } from "@/components/ui/sheet"
+import { Marca } from "./marca"
 import { NavLinks } from "./nav-links"
 
 export function MobileMenu({ alertaPedidos = 0 }: { alertaPedidos?: number }) {
@@ -35,9 +36,7 @@ export function MobileMenu({ alertaPedidos = 0 }: { alertaPedidos?: number }) {
       >
         <SheetHeader className="p-0 pb-4">
           <SheetTitle className="flex items-center gap-2.5 text-left text-sm font-semibold tracking-[0.18em] text-white">
-            <span className="flex size-7 items-center justify-center rounded-lg bg-white">
-              <Store className="size-3.5 text-neutral-950" />
-            </span>
+            <Marca tamanho={28} />
             UNI STORE
           </SheetTitle>
         </SheetHeader>

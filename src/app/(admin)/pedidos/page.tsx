@@ -35,8 +35,8 @@ function PilulaStatus({
     status === "RECEBIDO"
       ? "bg-neutral-900 text-white"
       : status === "CANCELADO"
-        ? "bg-neutral-100 text-neutral-400 line-through"
-        : "border border-neutral-200 bg-neutral-50 text-neutral-700"
+        ? "bg-muted text-texto-tenue line-through"
+        : "border border-linha bg-superficie-2 text-texto-medio"
   return (
     <span className={`rounded-full px-2.5 py-1 text-xs font-semibold ${estilo}`}>
       {STATUS_PEDIDO[status as keyof typeof STATUS_PEDIDO] ?? status}
@@ -94,7 +94,7 @@ export default async function PedidosPage() {
               {atrasados.length} pedido{atrasados.length === 1 ? "" : "s"} passou
               da data prevista
             </span>{" "}
-            <span className="text-neutral-500">
+            <span className="text-texto-fraco">
               e ainda não teve o recebimento confirmado.
             </span>
           </p>
@@ -104,7 +104,7 @@ export default async function PedidosPage() {
       {pedidos.length === 0 ? (
         <div className="card-surface flex flex-col items-center gap-3 py-16 text-center">
           <ClipboardList className="size-10 text-neutral-300" />
-          <p className="text-sm text-neutral-500">
+          <p className="text-sm text-texto-fraco">
             {modelos.length === 0
               ? "Cadastre um modelo antes de registrar pedidos de produção."
               : "Nenhum pedido de produção registrado ainda."}
@@ -130,12 +130,12 @@ export default async function PedidosPage() {
                 <div className="flex flex-wrap items-start justify-between gap-3">
                   <div className="min-w-0">
                     <div className="flex flex-wrap items-center gap-2">
-                      <h2 className="font-semibold text-neutral-900">
+                      <h2 className="font-semibold text-texto-forte">
                         {p.identificacao}
                       </h2>
                       <PilulaStatus status={p.status} atrasado={atrasado} />
                     </div>
-                    <p className="mt-1 text-sm text-neutral-500">
+                    <p className="mt-1 text-sm text-texto-fraco">
                       {p.fornecedor && `${p.fornecedor} · `}
                       Pedido em {p.dataPedido.toLocaleDateString("pt-BR")} ·
                       Previsto para{" "}
@@ -194,7 +194,7 @@ export default async function PedidosPage() {
                   {p.itens.map((i) => (
                     <span
                       key={i.id}
-                      className="rounded-lg bg-neutral-100 px-2.5 py-1 text-xs text-neutral-700"
+                      className="rounded-lg bg-muted px-2.5 py-1 text-xs text-texto-medio"
                     >
                       {i.modelo.nome} {i.cor} · <strong>{i.tamanho}</strong> ·{" "}
                       {i.quantidadeRecebida > 0
@@ -205,7 +205,7 @@ export default async function PedidosPage() {
                   ))}
                 </div>
 
-                <div className="mt-4 grid grid-cols-2 gap-4 border-t border-neutral-100 pt-4 sm:grid-cols-4">
+                <div className="mt-4 grid grid-cols-2 gap-4 border-t border-linha-suave pt-4 sm:grid-cols-4">
                   <div>
                     <p className="eyebrow mb-0.5">Peças</p>
                     <p className="text-sm font-semibold">
