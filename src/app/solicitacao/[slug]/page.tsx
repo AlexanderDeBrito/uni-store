@@ -2,6 +2,7 @@ import { notFound } from "next/navigation"
 import { CalendarDays, Clock, MapPin } from "lucide-react"
 import { db } from "@/lib/db"
 import { descreverVariacao } from "@/lib/produto"
+import { urlDaImagem } from "@/components/imagem-produto"
 import { MarcaCompleta } from "@/components/layout/marca"
 import { SolicitacaoForm } from "./solicitacao-form"
 
@@ -40,7 +41,11 @@ export default async function SolicitacaoPublicaPage({
   const evento = await db.evento.findUnique({
     where: { slug },
     include: {
-      produtos: { include: { variacao: { include: { produto: true } } } },
+      produtos: {
+        include: {
+          variacao: { include: { produto: { include: { modelo: true } } } },
+        },
+      },
     },
   })
   if (!evento) notFound()
@@ -57,12 +62,14 @@ export default async function SolicitacaoPublicaPage({
   const expirado = evento.prazoReserva !== null && evento.prazoReserva < new Date()
   const encerrado = evento.status === "ENCERRADO"
 
-  // Sem filtro de saldo, ao contrário da reserva: a solicitação existe
-  // justamente para dimensionar a produção antes de haver estoque.
+  // A solicitação respeita o saldo: não se pede mais do que existe. Disponível
+  // é estoqueAtual menos o que já está preso por reservas.
   const pecas = evento.produtos.map((ep) => ({
     id: ep.variacao.id,
     label: `${ep.variacao.produto.nome} ${descreverVariacao(ep.variacao)}`,
     precoVenda: ep.variacao.produto.precoVenda,
+    disponivel: ep.variacao.estoqueAtual - ep.variacao.estoqueReservado,
+    imagemUrl: urlDaImagem(ep.variacao.produto),
   }))
 
   return (
@@ -107,6 +114,11 @@ export default async function SolicitacaoPublicaPage({
           <Aviso
             titulo="Peças ainda não liberadas"
             texto="As peças deste evento ainda não foram definidas. Tente novamente em breve."
+          />
+        ) : pecas.every((p) => p.disponivel <= 0) ? (
+          <Aviso
+            titulo="Peças esgotadas"
+            texto="Não há saldo disponível para solicitação neste momento."
           />
         ) : (
           <SolicitacaoForm

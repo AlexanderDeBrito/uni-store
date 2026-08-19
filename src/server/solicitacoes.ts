@@ -70,6 +70,32 @@ export async function criarSolicitacao(
     return { ok: false, message: "Congregação não encontrada." }
   }
 
+  // Não se pede mais do que existe. A soma é por variação, e não por linha:
+  // duas pessoas pedindo o mesmo tamanho contam juntas contra o saldo.
+  const pedidoPorVariacao = new Map<string, number>()
+  for (const i of dados.itens) {
+    pedidoPorVariacao.set(
+      i.variacaoId,
+      (pedidoPorVariacao.get(i.variacaoId) ?? 0) + i.quantidade
+    )
+  }
+  const variacoes = await db.variacao.findMany({
+    where: { id: { in: [...pedidoPorVariacao.keys()] } },
+    include: { produto: { select: { nome: true } } },
+  })
+  for (const v of variacoes) {
+    const disponivel = v.estoqueAtual - v.estoqueReservado
+    const pedido = pedidoPorVariacao.get(v.id) ?? 0
+    if (pedido > disponivel) {
+      const detalhe = [v.cor, v.tamanho].filter(Boolean).join(" — ")
+      const nome = detalhe ? `${v.produto.nome} ${detalhe}` : v.produto.nome
+      return {
+        ok: false,
+        message: `Só há ${disponivel} disponível(is) de ${nome}, e a solicitação pede ${pedido}.`,
+      }
+    }
+  }
+
   try {
     const codigo = await db.$transaction(async (tx) => {
       const total = await tx.solicitacao.count()

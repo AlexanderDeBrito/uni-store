@@ -1,6 +1,6 @@
 "use client"
 
-import { useActionState, useEffect, useState } from "react"
+import { useActionState, useState } from "react"
 import { toast } from "sonner"
 import { Link2, Loader2 } from "lucide-react"
 import { Button } from "@/components/ui/button"
@@ -14,10 +14,12 @@ import {
 } from "@/components/ui/dialog"
 import { Input } from "@/components/ui/input"
 import { Label } from "@/components/ui/label"
-import { formatarBRL } from "@/lib/money"
+import { NativeSelect } from "@/components/ui/native-select"
 import { estadoInicial } from "@/server/action-state"
+import { CopiarLink } from "./copiar-link"
 import { configurarLinkReserva } from "@/server/eventos"
 
+/** Usado também pela aba "Peças" da edição do evento. */
 export type ProdutoLink = {
   id: string
   label: string
@@ -28,54 +30,92 @@ export type ProdutoLink = {
 export function LinkDialog({
   eventoId,
   eventoNome,
-  produtos,
-  selecionadosIniciais,
+  slug,
   prazoInicial,
+  dataInicioInicial,
+  dataFimInicial,
+  statusInicial,
   trigger,
 }: {
   eventoId: string
   eventoNome: string
-  produtos: ProdutoLink[]
-  selecionadosIniciais: string[]
+  slug: string
   prazoInicial: string
+  dataInicioInicial: string
+  dataFimInicial: string
+  statusInicial: string
   trigger: React.ReactElement
 }) {
   const [open, setOpen] = useState(false)
-  const [state, action, pending] = useActionState(
-    configurarLinkReserva,
-    estadoInicial
-  )
-  const [selecionados, setSelecionados] = useState<string[]>(selecionadosIniciais)
 
-  useEffect(() => {
-    if (state.ok && state.message) {
-      toast.success(state.message)
+  // Fechar dentro da própria action evita o setState-em-effect.
+  const [state, action, pending] = useActionState(async (
+    prev: typeof estadoInicial,
+    formData: FormData
+  ) => {
+    const res = await configurarLinkReserva(prev, formData)
+    if (res.ok) {
+      toast.success(res.message)
       setOpen(false)
     }
-  }, [state])
-
-  function alternar(id: string) {
-    setSelecionados((prev) =>
-      prev.includes(id) ? prev.filter((x) => x !== id) : [...prev, id]
-    )
-  }
+    return res
+  }, estadoInicial)
 
   return (
     <Dialog open={open} onOpenChange={setOpen}>
       <DialogTrigger render={trigger} />
-      <DialogContent className="max-h-[90vh] overflow-y-auto sm:max-w-lg">
+      <DialogContent className="max-h-[90vh] overflow-y-auto sm:max-w-md">
         <DialogHeader>
           <DialogTitle className="flex items-center gap-2">
-            <Link2 className="size-5" /> Link de reserva
+            <Link2 className="size-5" /> Configurar link
           </DialogTitle>
           <DialogDescription>
-            {eventoNome} — escolha as peças que ficam disponíveis para reserva e
-            até quando o link aceita pedidos.
+            {eventoNome} — quando o evento acontece, se está aberto e até quando
+            o link aceita pedidos. As peças ficam na aba “Peças” da edição.
           </DialogDescription>
         </DialogHeader>
 
         <form action={action} className="space-y-5">
           <input type="hidden" name="eventoId" value={eventoId} />
+
+          <div className="grid grid-cols-2 gap-3">
+            <div className="space-y-2">
+              <Label htmlFor="link-inicio">Data de início *</Label>
+              <Input
+                id="link-inicio"
+                name="dataInicio"
+                type="date"
+                defaultValue={dataInicioInicial}
+                required
+              />
+            </div>
+            <div className="space-y-2">
+              <Label htmlFor="link-fim">Data de término</Label>
+              <Input
+                id="link-fim"
+                name="dataFim"
+                type="date"
+                defaultValue={dataFimInicial}
+              />
+            </div>
+          </div>
+
+          <div className="space-y-2">
+            <Label htmlFor="link-status">Status *</Label>
+            <NativeSelect
+              id="link-status"
+              name="status"
+              defaultValue={statusInicial}
+              required
+            >
+              <option value="PLANEJADO">Planejado</option>
+              <option value="ATIVO">Ativo</option>
+              <option value="ENCERRADO">Encerrado</option>
+            </NativeSelect>
+            <p className="text-xs text-texto-tenue">
+              Encerrado fecha o link público, mesmo dentro do prazo.
+            </p>
+          </div>
 
           <div className="space-y-2">
             <Label htmlFor="link-prazo">Link disponível até</Label>
@@ -91,58 +131,36 @@ export function LinkDialog({
             </p>
           </div>
 
-          <div className="space-y-2">
-            <Label>Peças disponíveis para reserva *</Label>
-            <div className="max-h-64 space-y-1 overflow-y-auto rounded-xl border border-linha p-2">
-              {produtos.length === 0 && (
-                <p className="p-3 text-sm text-texto-tenue">
-                  Nenhum produto com estoque disponível.
-                </p>
-              )}
-              {produtos.map((p) => {
-                const marcado = selecionados.includes(p.id)
-                return (
-                  <label
-                    key={p.id}
-                    className={`flex cursor-pointer items-center gap-3 rounded-lg p-2.5 transition-colors ${
-                      marcado ? "bg-muted" : "hover:bg-superficie-2"
-                    }`}
-                  >
-                    <input
-                      type="checkbox"
-                      name="variacaoIds"
-                      value={p.id}
-                      checked={marcado}
-                      onChange={() => alternar(p.id)}
-                      className="size-4 accent-neutral-900"
-                    />
-                    <span
-                      className="min-w-0 flex-1 truncate text-sm text-texto-forte"
-                      title={p.label}
-                    >
-                      {p.label}
-                    </span>
-                    <span className="shrink-0 text-sm font-medium text-texto-medio">
-                      {formatarBRL(p.precoVenda)}
-                    </span>
-                    <span
-                      className={`shrink-0 rounded-full px-2 py-0.5 text-xs font-semibold ${
-                        p.disponivel === 0
-                          ? "bg-destructive/10 text-destructive"
-                          : "bg-muted text-texto-medio"
-                      }`}
-                    >
-                      {p.disponivel} disp.
-                    </span>
-                  </label>
-                )
-              })}
-            </div>
+          {/* O card do evento mostra só o link de reserva; o do líder mora aqui
+              para não ficar sem porta de entrada. */}
+          <div className="space-y-2 rounded-xl border border-linha p-3">
+            <Label>Link da solicitação do líder</Label>
             <p className="text-xs text-texto-tenue">
-              {selecionados.length} peça
-              {selecionados.length === 1 ? "" : "s"} selecionada
-              {selecionados.length === 1 ? "" : "s"}
+              Nesta página o líder pede pela congregação inteira, pessoa a
+              pessoa. O link de reserva individual fica no card do evento.
             </p>
+            <div className="flex flex-wrap gap-2">
+              <CopiarLink
+                slug={slug}
+                base="solicitacao"
+                rotulo="Copiar link do líder"
+              />
+              <Button
+                variant="outline"
+                size="sm"
+                className="rounded-xl"
+                nativeButton={false}
+                render={
+                  <a
+                    href={`/solicitacao/${slug}`}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                  />
+                }
+              >
+                Abrir
+              </Button>
+            </div>
           </div>
 
           {!state.ok && state.message && (
@@ -161,7 +179,7 @@ export function LinkDialog({
             </Button>
             <Button type="submit" disabled={pending}>
               {pending && <Loader2 className="animate-spin" />}
-              Salvar link
+              Salvar
             </Button>
           </div>
         </form>

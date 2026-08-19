@@ -171,9 +171,11 @@ export default async function EventosPage() {
                   <LinkDialog
                     eventoId={e.id}
                     eventoNome={e.nome}
-                    produtos={opcoesProduto}
-                    selecionadosIniciais={e.produtos.map((p) => p.variacaoId)}
+                    slug={e.slug}
                     prazoInicial={paraInputDataHora(e.prazoReserva)}
+                    dataInicioInicial={paraInputData(e.dataInicio)}
+                    dataFimInicial={paraInputData(e.dataFim)}
+                    statusInicial={e.status}
                     trigger={
                       <Button size="sm" className="rounded-xl">
                         <Link2 className="size-4" /> Configurar link
@@ -181,11 +183,6 @@ export default async function EventosPage() {
                     }
                   />
                   <CopiarLink slug={e.slug} />
-                  <CopiarLink
-                    slug={e.slug}
-                    base="solicitacao"
-                    rotulo="Link do líder"
-                  />
                   <Button
                     variant="outline"
                     size="sm"
@@ -216,11 +213,9 @@ export default async function EventosPage() {
                       nome: e.nome,
                       descricao: e.descricao,
                       local: e.local,
-                      dataInicio: paraInputData(e.dataInicio),
-                      dataFim: paraInputData(e.dataFim),
-                      prazoReserva: paraInputData(e.prazoReserva),
-                      status: e.status,
                     }}
+                    produtos={opcoesProduto}
+                    selecionadosIniciais={e.produtos.map((p) => p.variacaoId)}
                     trigger={
                       <Button variant="ghost" size="sm">
                         Editar

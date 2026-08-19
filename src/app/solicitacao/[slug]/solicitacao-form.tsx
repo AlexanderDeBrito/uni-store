@@ -19,7 +19,13 @@ import { Textarea } from "@/components/ui/textarea"
 import { formatarBRL } from "@/lib/money"
 import { criarSolicitacao } from "@/server/solicitacoes"
 
-export type Peca = { id: string; label: string; precoVenda: number }
+export type Peca = {
+  id: string
+  label: string
+  precoVenda: number
+  disponivel: number
+  imagemUrl: string | null
+}
 
 type Linha = { pessoaNome: string; pecaId: string; quantidade: number }
 
@@ -79,6 +85,22 @@ export function SolicitacaoForm({
       .sort((a, b) => a.label.localeCompare(b.label, "pt-BR"))
   }, [preenchidas, pecas])
 
+  /** Quantidade pedida de cada peça somando todas as linhas. */
+  const pedidoPorPeca = useMemo(() => {
+    const m = new Map<string, number>()
+    for (const l of linhas) {
+      if (!l.pecaId) continue
+      m.set(l.pecaId, (m.get(l.pecaId) ?? 0) + l.quantidade)
+    }
+    return m
+  }, [linhas])
+
+  // Somar linhas é o que pega o caso de duas pessoas pedindo o mesmo tamanho:
+  // cada linha cabe no saldo, mas o total estoura.
+  const excedidas = pecas.filter(
+    (p) => (pedidoPorPeca.get(p.id) ?? 0) > p.disponivel
+  )
+
   const totalPecas = resumo.reduce((acc, r) => acc + r.quantidade, 0)
   // Quem pede duas peças ocupa duas linhas, mas conta como uma pessoa.
   const totalPessoas = new Set(
@@ -90,7 +112,8 @@ export function SolicitacaoForm({
     congregacaoId.length > 0 &&
     liderNome.trim().length > 0 &&
     liderTelefone.trim().length >= 8 &&
-    preenchidas.length > 0
+    preenchidas.length > 0 &&
+    excedidas.length === 0
 
   function atualizarLinha(index: number, patch: Partial<Linha>) {
     setLinhas((prev) =>
@@ -286,9 +309,13 @@ export function SolicitacaoForm({
             <span />
           </div>
 
-          {linhas.map((linha, index) => (
+          {linhas.map((linha, index) => {
+            const peca = pecas.find((p) => p.id === linha.pecaId)
+            const pedido = peca ? (pedidoPorPeca.get(peca.id) ?? 0) : 0
+            const estourou = peca ? pedido > peca.disponivel : false
+            return (
+            <div key={index} className="space-y-1">
             <div
-              key={index}
               className="grid gap-2 rounded-xl border border-neutral-200 p-2 sm:grid-cols-[1fr_1fr_5rem_2.5rem] sm:items-center sm:rounded-none sm:border-0 sm:p-0"
             >
               <Input
@@ -318,14 +345,15 @@ export function SolicitacaoForm({
               >
                 <option value="">Escolha a peça</option>
                 {pecas.map((p) => (
-                  <option key={p.id} value={p.id}>
-                    {p.label} · {formatarBRL(p.precoVenda)}
+                  <option key={p.id} value={p.id} disabled={p.disponivel <= 0}>
+                    {p.label} · {formatarBRL(p.precoVenda)} ({p.disponivel}{" "}
+                    disp.)
                   </option>
                 ))}
               </NativeSelect>
               <InputNumero
                 min={1}
-                max={99}
+                max={peca?.disponivel ?? 99}
                 valor={linha.quantidade}
                 aoMudar={(n) => atualizarLinha(index, { quantidade: n })}
                 aria-label={`Quantidade da pessoa ${index + 1}`}
@@ -343,7 +371,28 @@ export function SolicitacaoForm({
                 <Trash2 className="size-4" />
               </Button>
             </div>
-          ))}
+
+            {peca && (peca.imagemUrl || estourou) && (
+              <div className="flex items-center gap-2 pl-1 sm:pl-0">
+                {peca.imagemUrl && (
+                  // eslint-disable-next-line @next/next/no-img-element
+                  <img
+                    src={peca.imagemUrl}
+                    alt={peca.label}
+                    className="size-12 shrink-0 rounded-lg border border-neutral-200 object-cover"
+                  />
+                )}
+                {estourou && (
+                  <p className="text-sm text-destructive">
+                    Só há {peca.disponivel} disponível(is) de {peca.label}, e a
+                    lista já pede {pedido}.
+                  </p>
+                )}
+              </div>
+            )}
+            </div>
+            )
+          })}
         </div>
 
         <Button type="button" variant="outline" onClick={adicionarLinha}>
