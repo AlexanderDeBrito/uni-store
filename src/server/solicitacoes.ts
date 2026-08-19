@@ -8,6 +8,7 @@ import { requireAuth } from "@/lib/auth"
 import { parseBRL } from "@/lib/money"
 import { parseDataLocal } from "@/lib/data"
 import { consolidarParaProducao } from "@/lib/producao"
+import { liberarEstoque, segurarEstoque } from "@/lib/estoque-preso"
 import type { ActionState } from "./action-state"
 
 /**
@@ -101,7 +102,7 @@ export async function criarSolicitacao(
       const total = await tx.solicitacao.count()
       const codigo = `S-${String(total + 1).padStart(4, "0")}`
 
-      await tx.solicitacao.create({
+      const solicitacao = await tx.solicitacao.create({
         data: {
           codigo,
           eventoId: dados.eventoId,
@@ -109,19 +110,28 @@ export async function criarSolicitacao(
           liderNome: dados.liderNome,
           liderTelefone: dados.liderTelefone,
           observacoes: dados.observacoes || null,
-          itens: {
-            create: dados.itens.map((i) => ({
-              pessoaNome: i.pessoaNome,
-              variacaoId: i.variacaoId,
-              quantidade: i.quantidade,
-            })),
-          },
         },
       })
+
+      // Prender é o que impede dois líderes de prometerem a mesma peça: a
+      // checagem acima só olha o saldo do instante, e duas solicitações
+      // separadas leriam "1 disponível" as duas.
+      for (const i of dados.itens) {
+        await segurarEstoque(tx, i.variacaoId, i.quantidade)
+        await tx.solicitacaoItem.create({
+          data: {
+            solicitacaoId: solicitacao.id,
+            pessoaNome: i.pessoaNome,
+            variacaoId: i.variacaoId,
+            quantidade: i.quantidade,
+          },
+        })
+      }
       return codigo
     })
 
     revalidatePath("/solicitacoes")
+    revalidatePath("/estoque")
     return { ok: true, message: "Solicitação enviada!", codigo }
   } catch (e) {
     return { ok: false, message: (e as Error).message }
@@ -135,6 +145,16 @@ const STATUS_VALIDOS = [
   "CANCELADA",
 ] as const
 
+/** Enquanto está nestes status a solicitação segura o estoque. */
+const SEGURA_ESTOQUE: StatusSolicitacao[] = ["ABERTA", "EM_PRODUCAO"]
+
+/**
+ * Muda o status e acerta o estoque preso.
+ *
+ * Atendida e cancelada são terminais: soltam as peças e não voltam atrás.
+ * Reabrir exigiria prender de novo, o que pode já não caber no saldo — em vez
+ * de falhar no meio, o caminho é criar outra solicitação.
+ */
 export async function definirStatusSolicitacao(
   solicitacaoId: string,
   status: StatusSolicitacao
@@ -146,12 +166,36 @@ export async function definirStatusSolicitacao(
   }
 
   try {
-    await db.solicitacao.update({ where: { id: solicitacaoId }, data: { status } })
-  } catch {
-    return { ok: false, message: "Solicitação não encontrada." }
+    await db.$transaction(async (tx) => {
+      const solicitacao = await tx.solicitacao.findUnique({
+        where: { id: solicitacaoId },
+        include: { itens: true },
+      })
+      if (!solicitacao) throw new Error("Solicitação não encontrada.")
+      if (solicitacao.status === status) return
+
+      const seguravaAntes = SEGURA_ESTOQUE.includes(solicitacao.status)
+      const seguraDepois = SEGURA_ESTOQUE.includes(status)
+
+      if (!seguravaAntes && seguraDepois) {
+        throw new Error(
+          "Solicitação atendida ou cancelada não volta a ficar aberta. Crie uma nova."
+        )
+      }
+      if (seguravaAntes && !seguraDepois) {
+        for (const item of solicitacao.itens) {
+          await liberarEstoque(tx, item.variacaoId, item.quantidade)
+        }
+      }
+
+      await tx.solicitacao.update({ where: { id: solicitacaoId }, data: { status } })
+    })
+  } catch (e) {
+    return { ok: false, message: (e as Error).message }
   }
 
   revalidatePath("/solicitacoes")
+  revalidatePath("/estoque")
   return { ok: true, message: "Status atualizado." }
 }
 
@@ -161,12 +205,27 @@ export async function excluirSolicitacao(
   await requireAuth()
 
   try {
-    await db.solicitacao.delete({ where: { id: solicitacaoId } })
-  } catch {
-    return { ok: false, message: "Solicitação não encontrada." }
+    await db.$transaction(async (tx) => {
+      const solicitacao = await tx.solicitacao.findUnique({
+        where: { id: solicitacaoId },
+        include: { itens: true },
+      })
+      if (!solicitacao) throw new Error("Solicitação não encontrada.")
+
+      // Sem isto o estoque ficaria preso para sempre por uma linha que não existe mais.
+      if (SEGURA_ESTOQUE.includes(solicitacao.status)) {
+        for (const item of solicitacao.itens) {
+          await liberarEstoque(tx, item.variacaoId, item.quantidade)
+        }
+      }
+      await tx.solicitacao.delete({ where: { id: solicitacaoId } })
+    })
+  } catch (e) {
+    return { ok: false, message: (e as Error).message }
   }
 
   revalidatePath("/solicitacoes")
+  revalidatePath("/estoque")
   return { ok: true, message: "Solicitação excluída." }
 }
 
