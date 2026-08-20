@@ -4,6 +4,7 @@ import { db } from "@/lib/db"
 import { requireAuth } from "@/lib/auth"
 import { descreverVariacao } from "@/lib/produto"
 import { consolidarParaProducao } from "@/lib/producao"
+import { liberarSolicitacoesVencidas } from "@/server/solicitacoes"
 import { formatarBRL } from "@/lib/money"
 import { Button } from "@/components/ui/button"
 import { PageHeader } from "@/components/layout/page-header"
@@ -48,6 +49,10 @@ export default async function SolicitacoesPage({
   searchParams: Promise<{ evento?: string; status?: string }>
 }) {
   await requireAuth()
+
+  // Solicitações de eventos que já passaram devolvem as peças ao estoque.
+  await liberarSolicitacoesVencidas()
+
   const { evento: eventoId, status } = await searchParams
   const statusFiltro =
     status && STATUS_VALIDOS.includes(status as StatusSolicitacao)

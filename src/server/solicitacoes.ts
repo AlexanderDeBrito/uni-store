@@ -350,3 +350,48 @@ export async function gerarPedidoDeSolicitacoes(
         : ""),
   }
 }
+
+/**
+ * Solta o estoque preso por solicitações abertas de eventos que já passaram.
+ *
+ * Sem isto um líder que pede e some deixaria a peça presa para sempre: ninguém
+ * mais consegue solicitá-la e ela também nunca é entregue. Roda ao abrir a
+ * lista de solicitações, como a reserva já faz.
+ *
+ * `EM_PRODUCAO` fica de fora de propósito — já existe peça encomendada por
+ * causa dela, e cancelar sozinho descasaria a solicitação do pedido.
+ */
+export async function liberarSolicitacoesVencidas(): Promise<number> {
+  // Compara com o início de hoje: um evento que acontece hoje ainda não venceu.
+  const inicioDeHoje = new Date()
+  inicioDeHoje.setHours(0, 0, 0, 0)
+
+  const vencidas = await db.solicitacao.findMany({
+    where: {
+      status: "ABERTA",
+      evento: {
+        OR: [
+          { dataFim: { lt: inicioDeHoje } },
+          { dataFim: null, dataInicio: { lt: inicioDeHoje } },
+        ],
+      },
+    },
+    include: { itens: true },
+  })
+  if (vencidas.length === 0) return 0
+
+  await db.$transaction(async (tx) => {
+    for (const s of vencidas) {
+      for (const item of s.itens) {
+        await liberarEstoque(tx, item.variacaoId, item.quantidade)
+      }
+      await tx.solicitacao.update({
+        where: { id: s.id },
+        data: { status: "CANCELADA" },
+      })
+    }
+  })
+
+  revalidatePath("/estoque")
+  return vencidas.length
+}
