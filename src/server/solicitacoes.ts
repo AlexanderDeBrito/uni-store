@@ -8,7 +8,8 @@ import { requireAuth } from "@/lib/auth"
 import { parseBRL } from "@/lib/money"
 import { parseDataLocal } from "@/lib/data"
 import { consolidarParaProducao } from "@/lib/producao"
-import { liberarEstoque, segurarEstoque } from "@/lib/estoque-preso"
+import { descreverItem, liberarEstoque, segurarEstoque } from "@/lib/estoque-preso"
+import { custoUnitarioVariacao } from "./custo"
 import type { ActionState } from "./action-state"
 
 /**
@@ -394,4 +395,179 @@ export async function liberarSolicitacoesVencidas(): Promise<number> {
 
   revalidatePath("/estoque")
   return vencidas.length
+}
+
+const entregaSchema = z.object({
+  itens: z
+    .array(
+      z.object({
+        itemId: z.string().min(1),
+        quantidade: z.number().int().nonnegative(),
+      })
+    )
+    .min(1),
+  pagamentos: z
+    .array(
+      z.object({
+        forma: z.enum(["CARTAO", "PIX", "DINHEIRO"]),
+        valor: z.number().int().positive(),
+      })
+    )
+    .min(1, "Informe ao menos uma forma de pagamento"),
+})
+
+/**
+ * Entrega a solicitação registrando a venda.
+ *
+ * É o caminho "sim, abater do estoque": gera a venda com o pagamento
+ * eventualmente dividido, baixa o estoque físico e solta o que estava preso.
+ * O caminho "não" continua sendo `definirStatusSolicitacao(id, "ATENDIDA")`,
+ * que apenas devolve as peças ao disponível.
+ *
+ * Quem levou menos do que pediu tem a diferença devolvida ao estoque: o
+ * `estoqueReservado` some por inteiro, mas o `estoqueAtual` cai só pelo
+ * entregue.
+ */
+export async function atenderSolicitacaoComVenda(
+  solicitacaoId: string,
+  itens: { itemId: string; quantidade: number }[],
+  pagamentos: { forma: "CARTAO" | "PIX" | "DINHEIRO"; valor: number }[]
+): Promise<ActionState> {
+  const session = await requireAuth()
+
+  const parsed = entregaSchema.safeParse({ itens, pagamentos })
+  if (!parsed.success) {
+    return { ok: false, message: parsed.error.issues[0].message }
+  }
+
+  try {
+    await db.$transaction(async (tx) => {
+      const solicitacao = await tx.solicitacao.findUnique({
+        where: { id: solicitacaoId },
+        include: {
+          itens: { include: { variacao: { include: { produto: true } } } },
+        },
+      })
+      if (!solicitacao) throw new Error("Solicitação não encontrada.")
+      if (!SEGURA_ESTOQUE.includes(solicitacao.status)) {
+        throw new Error("Esta solicitação já foi atendida ou cancelada.")
+      }
+
+      const entregues = solicitacao.itens
+        .map((item) => {
+          const informado = parsed.data.itens.find((i) => i.itemId === item.id)
+          // Não dá para entregar mais do que foi pedido: o excedente não está preso.
+          const qtd = Math.min(informado?.quantidade ?? 0, item.quantidade)
+          return { item, qtd }
+        })
+        .filter((e) => e.qtd > 0)
+
+      if (entregues.length === 0) {
+        throw new Error("Nenhuma peça para entregar. Cancele a solicitação.")
+      }
+
+      const total = entregues.reduce(
+        (acc, e) => acc + e.item.variacao.produto.precoVenda * e.qtd,
+        0
+      )
+      const somaPagamentos = parsed.data.pagamentos.reduce(
+        (acc, p) => acc + p.valor,
+        0
+      )
+      if (somaPagamentos !== total) {
+        throw new Error(
+          `A soma dos pagamentos (${(somaPagamentos / 100).toFixed(2)}) não bate com o total (${(total / 100).toFixed(2)}).`
+        )
+      }
+
+      // Forma predominante fica na venda para listagem/filtro; o detalhe vai em VendaPagamento.
+      const predominante = [...parsed.data.pagamentos].sort(
+        (a, b) => b.valor - a.valor
+      )[0]
+
+      const venda = await tx.venda.create({
+        data: {
+          clienteNome: solicitacao.liderNome,
+          congregacaoId: solicitacao.congregacaoId,
+          liderNome: solicitacao.liderNome,
+          eventoId: solicitacao.eventoId,
+          formaPagamento: predominante.forma,
+          total,
+          observacoes: `Entrega da solicitação ${solicitacao.codigo}`,
+          usuarioId: session.user.id,
+        },
+      })
+
+      let lucroTotal: number | null = 0
+      for (const { item, qtd } of entregues) {
+        const preco = item.variacao.produto.precoVenda
+
+        // Sai do estoque físico o que foi entregue; o preso some por inteiro,
+        // inclusive a parte que a congregação não levou.
+        const baixa = await tx.variacao.updateMany({
+          where: { id: item.variacaoId, estoqueAtual: { gte: qtd } },
+          data: { estoqueAtual: { decrement: qtd } },
+        })
+        if (baixa.count === 0) {
+          throw new Error(
+            `Estoque insuficiente de ${descreverItem(item.variacao)}.`
+          )
+        }
+        await liberarEstoque(tx, item.variacaoId, item.quantidade)
+
+        const custo = await custoUnitarioVariacao(tx, item.variacaoId)
+        await tx.vendaItem.create({
+          data: {
+            vendaId: venda.id,
+            variacaoId: item.variacaoId,
+            quantidade: qtd,
+            precoUnitario: preco,
+            custoUnitario: custo,
+          },
+        })
+        await tx.movimentacaoEstoque.create({
+          data: {
+            variacaoId: item.variacaoId,
+            tipo: "SAIDA",
+            origem: "VENDA",
+            quantidade: qtd,
+            vendaId: venda.id,
+            observacao: `Entrega da solicitação ${solicitacao.codigo}`,
+            usuarioId: session.user.id,
+          },
+        })
+
+        if (custo === null) lucroTotal = null
+        else if (lucroTotal !== null) lucroTotal += (preco - custo) * qtd
+      }
+
+      // Peças pedidas que não foram entregues: solta o que ficou preso.
+      for (const item of solicitacao.itens) {
+        if (!entregues.some((e) => e.item.id === item.id)) {
+          await liberarEstoque(tx, item.variacaoId, item.quantidade)
+        }
+      }
+
+      await tx.vendaPagamento.createMany({
+        data: parsed.data.pagamentos.map((p) => ({
+          vendaId: venda.id,
+          forma: p.forma,
+          valor: p.valor,
+        })),
+      })
+      await tx.venda.update({ where: { id: venda.id }, data: { lucroTotal } })
+      await tx.solicitacao.update({
+        where: { id: solicitacaoId },
+        data: { status: "ATENDIDA" },
+      })
+    })
+  } catch (e) {
+    return { ok: false, message: (e as Error).message }
+  }
+
+  revalidatePath("/solicitacoes")
+  revalidatePath("/estoque")
+  revalidatePath("/vendas")
+  revalidatePath("/dashboard")
+  return { ok: true, message: "Entrega registrada — venda criada e estoque baixado." }
 }

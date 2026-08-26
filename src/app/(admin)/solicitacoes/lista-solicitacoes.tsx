@@ -15,6 +15,7 @@ import { NativeSelect } from "@/components/ui/native-select"
 import { formatarBRL } from "@/lib/money"
 import { cn } from "@/lib/utils"
 import { definirStatusSolicitacao } from "@/server/solicitacoes"
+import { AtenderDialog } from "./atender-dialog"
 
 export type SolicitacaoView = {
   id: string
@@ -30,7 +31,13 @@ export type SolicitacaoView = {
   totalPecas: number
   totalPessoas: number
   valor: number
-  pessoas: { id: string; nome: string; peca: string; quantidade: number }[]
+  pessoas: {
+    id: string
+    nome: string
+    peca: string
+    quantidade: number
+    precoUnitario: number
+  }[]
 }
 
 const ROTULO_STATUS: Record<StatusSolicitacao, string> = {
@@ -49,13 +56,26 @@ const COR_STATUS: Record<StatusSolicitacao, string> = {
 
 function Cartao({ s }: { s: SolicitacaoView }) {
   const [aberto, setAberto] = useState(false)
+  const [atendendo, setAtendendo] = useState(false)
   const [pending, startTransition] = useTransition()
+  // O select é local para poder voltar sozinho quando "Atendida" só abre o
+  // modal em vez de aplicar o status na hora.
+  const [statusLocal, setStatusLocal] = useState<StatusSolicitacao>(s.status)
 
-  function mudarStatus(status: StatusSolicitacao) {
+  function escolherStatus(status: StatusSolicitacao) {
+    if (status === "ATENDIDA") {
+      setStatusLocal(s.status) // desfaz visualmente; quem decide é o modal
+      setAtendendo(true)
+      return
+    }
+    setStatusLocal(status)
     startTransition(async () => {
       const res = await definirStatusSolicitacao(s.id, status)
       if (res.ok) toast.success(res.message)
-      else toast.error(res.message)
+      else {
+        toast.error(res.message)
+        setStatusLocal(s.status)
+      }
     })
   }
 
@@ -151,12 +171,12 @@ function Cartao({ s }: { s: SolicitacaoView }) {
               </Button>
               <div className="w-40">
                 <NativeSelect
-                  value={s.status}
+                  value={statusLocal}
                   disabled={pending}
                   aria-label={`Status da solicitação ${s.codigo}`}
                   className="bg-superficie"
                   onChange={(e) =>
-                    mudarStatus(e.target.value as StatusSolicitacao)
+                    escolherStatus(e.target.value as StatusSolicitacao)
                   }
                 >
                   {(
@@ -213,6 +233,21 @@ function Cartao({ s }: { s: SolicitacaoView }) {
           </p>
         </div>
       )}
+
+      <AtenderDialog
+        aberto={atendendo}
+        aoFechar={() => setAtendendo(false)}
+        solicitacaoId={s.id}
+        codigo={s.codigo}
+        liderNome={s.liderNome}
+        congregacao={s.congregacao}
+        itens={s.pessoas.map((p) => ({
+          id: p.id,
+          descricao: `${p.nome} — ${p.peca}`,
+          quantidade: p.quantidade,
+          precoUnitario: p.precoUnitario,
+        }))}
+      />
     </div>
   )
 }

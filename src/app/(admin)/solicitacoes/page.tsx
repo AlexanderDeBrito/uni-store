@@ -230,6 +230,7 @@ export default async function SolicitacoesPage({
             nome: i.pessoaNome,
             peca: `${i.variacao.produto.nome} ${descreverVariacao(i.variacao)}`,
             quantidade: i.quantidade,
+            precoUnitario: i.variacao.produto.precoVenda,
           })),
         }))}
       />
