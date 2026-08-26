@@ -171,6 +171,19 @@
   .dark {
     color-scheme: dark;
   }
+
+  /* A lista aberta do <select> é desenhada pelo sistema com as cores do
+     próprio elemento. Como o campo é `bg-transparent`, não há cor para
+     herdar e a lista sai branca — no tema escuro o texto some nela.
+     Pintar as <option> resolve para todos os selects do app de uma vez. */
+  select option,
+  select optgroup {
+    background-color: var(--popover);
+    color: var(--popover-foreground);
+  }
+  select option:disabled {
+    color: var(--muted-foreground);
+  }
 }
 
 @layer base {
