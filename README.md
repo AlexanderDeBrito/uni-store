@@ -63,7 +63,13 @@ Sistema de gestão de estoque, vendas e eventos para loja de vestuário jovem (U
 
    Acesse http://localhost:3000 e entre com `ADMIN_EMAIL` / `ADMIN_PASSWORD`.
 
-## Deploy (Vercel)
+## Deploy (VPS — recomendado)
+
+Veja [`deploy/MIGRACAO_VPS.md`](deploy/MIGRACAO_VPS.md): app + PostgreSQL + HTTPS + backup diário via Docker Compose, sem a pausa do Supabase Free.
+
+Para criar um usuário de acesso: `npm run user:create -- <login> '<senha>' [Nome]` (o login pode ser e-mail ou um nome simples).
+
+## Deploy (Vercel — legado)
 
 1. Suba o repositório para o GitHub e importe na [Vercel](https://vercel.com/new).
 2. Configure as variáveis `DATABASE_URL`, `DIRECT_URL`, `AUTH_SECRET`, `ADMIN_EMAIL`, `ADMIN_PASSWORD`.

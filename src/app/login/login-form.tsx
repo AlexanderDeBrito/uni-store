@@ -24,15 +24,17 @@ export function LoginForm() {
     <form action={action} className="mt-12 w-full">
       <div className="mb-[22px] flex flex-col gap-2">
         <Label htmlFor="email" className={ROTULO}>
-          E-mail
+          E-mail ou usuário
         </Label>
         <div className="relative flex items-center">
           <Mail className="pointer-events-none absolute left-4 z-10 size-3.5 text-[#6B6B6B]" />
           <Input
             id="email"
             name="email"
-            type="email"
-            placeholder="seu@email.com.br"
+            type="text"
+            placeholder="seu@email.com.br ou usuário"
+            autoCapitalize="none"
+            spellCheck={false}
             autoComplete="username"
             required
             autoFocus

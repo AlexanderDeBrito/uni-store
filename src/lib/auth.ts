@@ -10,15 +10,19 @@ export const { handlers, auth, signIn, signOut } = NextAuth({
   providers: [
     Credentials({
       credentials: {
-        email: { label: "E-mail", type: "email" },
+        email: { label: "E-mail ou usuário", type: "text" },
         senha: { label: "Senha", type: "password" },
       },
       async authorize(credentials) {
-        const email = credentials?.email as string | undefined
+        const login = (credentials?.email as string | undefined)?.trim()
         const senha = credentials?.senha as string | undefined
-        if (!email || !senha) return null
+        if (!login || !senha) return null
 
-        const usuario = await db.usuario.findUnique({ where: { email } })
+        // O campo "email" guarda o identificador de login: pode ser um
+        // e-mail ou um nome de usuário simples (ex.: "brito").
+        const usuario = await db.usuario.findFirst({
+          where: { email: { equals: login, mode: "insensitive" } },
+        })
         if (!usuario) return null
 
         const ok = await compare(senha, usuario.senhaHash)

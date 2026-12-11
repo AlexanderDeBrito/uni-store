@@ -1,0 +1,70 @@
+# UNI STORE na VPS: app + PostgreSQL + Caddy (HTTPS automático) + backup diário.
+# Uso: cp deploy/env.example .env && (edite o .env) && docker compose up -d --build
+
+services:
+  db:
+    image: postgres:17-alpine
+    restart: unless-stopped
+    environment:
+      POSTGRES_DB: unistore
+      POSTGRES_USER: unistore
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?defina POSTGRES_PASSWORD no .env}
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+    # Sem "ports": o banco NÃO fica exposto na internet, só na rede interna.
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U unistore -d unistore"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+
+  app:
+    build: .
+    restart: unless-stopped
+    depends_on:
+      db:
+        condition: service_healthy
+    env_file: .env
+    environment:
+      DATABASE_URL: postgresql://unistore:${POSTGRES_PASSWORD}@db:5432/unistore
+      DIRECT_URL: postgresql://unistore:${POSTGRES_PASSWORD}@db:5432/unistore
+      STORAGE_DIR: /data/arquivos
+      AUTH_TRUST_HOST: "true"
+    volumes:
+      - arquivos:/data/arquivos
+
+  caddy:
+    image: caddy:2-alpine
+    restart: unless-stopped
+    depends_on: [app]
+    ports:
+      - "80:80"
+      - "443:443"
+    environment:
+      DOMINIO: ${DOMINIO:?defina DOMINIO no .env}
+    volumes:
+      - ./deploy/Caddyfile:/etc/caddy/Caddyfile:ro
+      - caddy_data:/data
+
+  backup:
+    image: postgres:17-alpine
+    restart: unless-stopped
+    depends_on:
+      db:
+        condition: service_healthy
+    environment:
+      PGPASSWORD: ${POSTGRES_PASSWORD}
+    volumes:
+      - ./backups:/backups
+    # Um dump por dia, guardando os últimos 14.
+    entrypoint: >
+      sh -c 'while true; do
+        pg_dump -h db -U unistore -d unistore -Fc -f /backups/unistore-$$(date +%F).dump &&
+        ls -1t /backups/*.dump | tail -n +15 | xargs -r rm -f;
+        sleep 86400;
+      done'
+
+volumes:
+  pgdata:
+  arquivos:
+  caddy_data:
