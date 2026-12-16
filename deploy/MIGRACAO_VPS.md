@@ -29,7 +29,29 @@ As artes (modelos, produtos, pedidos) passam a ficar no disco da VPS
 (`STORAGE_DIR`), servidas em `/api/arquivos/...`. O Supabase deixa de ser
 necessário.
 
-## Passo a passo
+## Caminho rápido (VPS que já tem outras coisas)
+
+No painel da Hostinger: **VPS → Terminal do navegador**, e rode:
+
+```bash
+curl -fsSL https://raw.githubusercontent.com/alexanderdebrito/uni-store/rk/affectionate-faraday-c2xpd4/deploy/instalar-vps.sh | bash
+```
+
+O script não apaga nada: se as portas 80/443 estiverem ocupadas por outro
+serviço, ele para sem alterar nada. Depois, para trazer os dados do Supabase
+(com o projeto despausado):
+
+```bash
+cd /opt/uni-store
+FORCAR=1 SUPABASE_DB_URL='<connection string do Session pooler>' ./deploy/migrar-banco.sh
+docker compose exec app npx tsx prisma/migrar-arquivos.ts https://<ref>.supabase.co
+docker compose exec app npm run user:create -- brito '<senha>' Brito
+```
+
+(`FORCAR=1` porque o app já criou as tabelas vazias na instalação; o usuário
+é criado por último porque a importação substitui a tabela de usuários.)
+
+## Passo a passo (manual)
 
 ### 0. Pré-requisitos
 - Um domínio/subdomínio com registro **A** apontando para o IP da VPS.

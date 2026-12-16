@@ -1,0 +1,93 @@
+#!/usr/bin/env bash
+# Instala a UNI STORE numa VPS que JÁ TEM outras coisas, sem apagar nada.
+#
+#   curl -fsSL https://raw.githubusercontent.com/alexanderdebrito/uni-store/rk/affectionate-faraday-c2xpd4/deploy/instalar-vps.sh | sudo bash
+#
+# Variáveis opcionais: DOMINIO (padrão: hostname da VPS), BRANCH, DIR.
+# Ele para antes de mexer em qualquer coisa se as portas 80/443 já estiverem em uso.
+set -euo pipefail
+
+REPO="https://github.com/alexanderdebrito/uni-store.git"
+BRANCH="${BRANCH:-rk/affectionate-faraday-c2xpd4}"
+DIR="${DIR:-/opt/uni-store}"
+DOMINIO="${DOMINIO:-$(hostname -f)}"
+
+ok()   { echo -e "\033[32m✔ $*\033[0m"; }
+info() { echo -e "\033[36m→ $*\033[0m"; }
+erro() { echo -e "\033[31m✖ $*\033[0m"; exit 1; }
+
+[ "$(id -u)" = 0 ] || erro "Rode como root (sudo)."
+
+info "Domínio: $DOMINIO   Pasta: $DIR"
+
+# 1. Portas 80/443: o Caddy da Unistore precisa delas para o HTTPS.
+if [ ! -f "$DIR/.env" ]; then
+  OCUPADAS=$(ss -ltnpH '( sport = :80 or sport = :443 )' 2>/dev/null || true)
+  if [ -n "$OCUPADAS" ]; then
+    echo "$OCUPADAS"
+    erro "As portas 80/443 já estão em uso por outro serviço (acima). Nada foi alterado. Mande essa saída para ajustarmos."
+  fi
+  ok "Portas 80/443 livres"
+fi
+
+# 2. Docker e git (só instala o que faltar).
+if ! command -v git >/dev/null; then
+  info "Instalando git"; apt-get update -qq && apt-get install -y -qq git
+fi
+if ! command -v docker >/dev/null; then
+  info "Instalando Docker"
+  curl -fsSL https://get.docker.com | sh || {
+    apt-get update -qq && apt-get install -y -qq docker.io docker-compose-v2
+  }
+fi
+docker compose version >/dev/null 2>&1 || apt-get install -y -qq docker-compose-v2
+systemctl enable --now docker >/dev/null 2>&1 || true
+ok "Docker: $(docker --version)"
+
+# 3. Código.
+if [ -d "$DIR/.git" ]; then
+  info "Atualizando código em $DIR"
+  git -C "$DIR" fetch -q origin "$BRANCH" && git -C "$DIR" checkout -q -B "$BRANCH" FETCH_HEAD
+else
+  info "Baixando código para $DIR"
+  git clone -q --branch "$BRANCH" "$REPO" "$DIR"
+fi
+cd "$DIR"
+
+# 4. .env com senhas geradas (só na primeira vez).
+if [ ! -f .env ]; then
+  cat > .env <<EOF
+DOMINIO="$DOMINIO"
+POSTGRES_PASSWORD="$(openssl rand -hex 24)"
+AUTH_SECRET="$(openssl rand -base64 32)"
+ADMIN_EMAIL=""
+ADMIN_PASSWORD=""
+EOF
+  chmod 600 .env
+  ok ".env criado com senhas aleatórias"
+fi
+
+# 5. Firewall do Ubuntu, se estiver ligado.
+if command -v ufw >/dev/null && ufw status | grep -q "Status: active"; then
+  ufw allow 80/tcp >/dev/null; ufw allow 443/tcp >/dev/null; ok "ufw: 80/443 liberadas"
+fi
+
+# 6. Sobe tudo.
+info "Construindo e subindo (leva uns 3–5 minutos na primeira vez)"
+docker compose up -d --build
+
+info "Aguardando o app responder"
+for _ in $(seq 1 60); do
+  if docker compose exec -T app node -e \
+    "fetch('http://localhost:3000/api/health').then(r=>process.exit(r.ok?0:1)).catch(()=>process.exit(1))" 2>/dev/null; then
+    ok "App no ar e conectado ao banco"
+    break
+  fi
+  sleep 5
+done
+
+docker compose ps
+echo
+ok "Pronto: https://$DOMINIO"
+echo "Crie seu usuário com:"
+echo "  cd $DIR && docker compose exec app npm run user:create -- brito 'SUA_SENHA' Brito"
