@@ -19,6 +19,7 @@ DOMINIO="${DOMINIO:-unistore.britechsolucoes.com}"
 USUARIO="${USUARIO:-brito}"
 USUARIO_NOME="${USUARIO_NOME:-Brito}"
 SUPABASE_REF="${SUPABASE_REF:-ecvxdnsrxrhjwbppokyn}"
+SUPABASE_URL="${SUPABASE_URL:-https://$SUPABASE_REF.supabase.co}"
 MARCA="$DIR/.migrado-do-supabase"
 RAW="https://raw.githubusercontent.com/alexanderdebrito/uni-store/$BRANCH"
 CONTAR='select (select count(*) from "Usuario"), (select count(*) from "Produto"), (select count(*) from "Venda")'
@@ -58,7 +59,7 @@ if [ ! -f "$MARCA" ] || [ "${REMIGRAR:-}" = 1 ]; then
   unset SUPABASE_DB_URL
 
   titulo "3/6 Artes (bucket do Supabase -> disco da VPS)"
-  bash "$U" migrar-arquivos "https://$SUPABASE_REF.supabase.co" || echo "ATENÇÃO: algumas artes falharam (acima); pode rodar de novo: bash $U migrar-arquivos https://$SUPABASE_REF.supabase.co"
+  bash "$U" migrar-arquivos "$SUPABASE_URL" || echo "ATENÇÃO: algumas artes falharam (acima); pode rodar de novo: bash $U migrar-arquivos $SUPABASE_URL"
   date -u +%FT%TZ > "$MARCA"
 else
   titulo "2-3/6 Banco e artes já migrados em $(cat "$MARCA") (REMIGRAR=1 refaz, apagando o banco local)"
