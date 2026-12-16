@@ -1,0 +1,8 @@
+# O Caddy emite e renova o certificado HTTPS (Let's Encrypt) sozinho.
+{$DOMINIO} {
+	encode gzip
+	request_body {
+		max_size 12MB
+	}
+	reverse_proxy app:3000
+}

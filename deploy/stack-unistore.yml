@@ -1,0 +1,149 @@
+# Stack `unistore` na VPS: Docker Swarm atrás do Traefik da stack `base` (rede externa traefik_public),
+# no mesmo padrão das outras stacks do servidor. Quem sobe é o deploy/unistore.sh (implantar).
+#
+# Nada aqui publica porta: o único serviço com 80/443 é o Traefik. As senhas ficam em /opt/uni-store/.env
+# (root 600) e entram nos serviços como Docker secrets (unistore_postgres_senha, unistore_auth_secret),
+# criados pelo unistore.sh. Variáveis interpoladas (o unistore.sh define):
+#   IMAGEM          unistore:<commit>, construída no próprio nó
+#   UNISTORE_HOST   domínio público (regra Host do Traefik)
+#   UNISTORE_DIR    /opt/uni-store (pasta dos backups)
+#   APP_REPLICAS    1 (0 enquanto o banco é importado)
+
+x-log: &log
+  driver: json-file
+  options:
+    max-size: "10m"
+    max-file: "3"
+
+services:
+  web:
+    image: ${IMAGEM:?defina IMAGEM}
+    # com-segredos.sh monta DATABASE_URL e AUTH_SECRET a partir dos secrets e executa o comando.
+    command: ["sh", "/app/deploy/com-segredos.sh", "sh", "-c", "npx prisma migrate deploy && exec npm start"]
+    secrets: [postgres_senha, auth_secret]
+    environment:
+      STORAGE_DIR: /data/arquivos
+      AUTH_TRUST_HOST: "true"
+      UNISTORE_DB_HOST: unistore_db
+    volumes:
+      - arquivos:/data/arquivos
+    networks:
+      - interna
+      - traefik_public
+    logging: *log
+    healthcheck:
+      test: ["CMD", "node", "-e", "fetch('http://127.0.0.1:3000/api/health').then(r=>process.exit(r.ok?0:1),()=>process.exit(1))"]
+      interval: 15s
+      timeout: 5s
+      retries: 3
+      start_period: 60s
+    deploy:
+      replicas: ${APP_REPLICAS:-1}
+      update_config:
+        order: start-first
+        failure_action: rollback
+      restart_policy:
+        condition: any
+        delay: 5s
+      resources:
+        limits:
+          memory: 768M
+      labels:
+        - traefik.enable=true
+        - traefik.swarm.network=traefik_public
+        - traefik.http.routers.unistore-web.rule=Host(`${UNISTORE_HOST:?defina UNISTORE_HOST}`)
+        - traefik.http.routers.unistore-web.entrypoints=websecure
+        - traefik.http.routers.unistore-web.tls=true
+        - traefik.http.routers.unistore-web.tls.certresolver=leresolver
+        - traefik.http.middlewares.unistore-comprime.compress=true
+        - traefik.http.routers.unistore-web.middlewares=unistore-comprime
+        - traefik.http.services.unistore-web.loadbalancer.server.port=3000
+
+  db:
+    image: postgres:17-alpine
+    secrets: [postgres_senha]
+    environment:
+      POSTGRES_DB: unistore
+      POSTGRES_USER: unistore
+      POSTGRES_PASSWORD_FILE: /run/secrets/postgres_senha
+    command: ["postgres", "-c", "shared_buffers=128MB", "-c", "max_connections=40"]
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+    networks:
+      # Nome explícito: o web também está na traefik_public, onde `db` poderia ser de outra stack.
+      interna:
+        aliases: [unistore_db]
+    logging: *log
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U unistore -d unistore"]
+      interval: 10s
+      timeout: 5s
+      retries: 12
+    stop_grace_period: 60s
+    deploy:
+      # dnsrr: o nome aponta direto para o container (sem IP virtual); uma réplica só, sem porta publicada.
+      endpoint_mode: dnsrr
+      replicas: 1
+      update_config:
+        order: stop-first
+      restart_policy:
+        condition: any
+        delay: 5s
+      resources:
+        limits:
+          memory: 512M
+
+  # pg_dump diário (formato custom, .dump) em /opt/uni-store/backups, guardando os últimos 14.
+  backup:
+    image: postgres:17-alpine
+    user: "0:0"
+    secrets: [postgres_senha]
+    environment:
+      PGHOST: unistore_db
+      PGUSER: unistore
+      PGDATABASE: unistore
+    entrypoint:
+      - sh
+      - -c
+      - |
+        export PGPASSWORD="$$(cat /run/secrets/postgres_senha)"
+        sleep 60
+        while true; do
+          until pg_isready -q; do sleep 10; done
+          f=/backups/unistore-$$(date +%F).dump
+          pg_dump -Fc -f "$$f.tmp" && mv "$$f.tmp" "$$f" && echo "backup: $$f"
+          ls -1t /backups/unistore-*.dump | tail -n +15 | xargs -r rm -f
+          sleep 86400
+        done
+    volumes:
+      - ${UNISTORE_DIR:-/opt/uni-store}/backups:/backups
+    networks:
+      - interna
+    logging: *log
+    deploy:
+      replicas: 1
+      restart_policy:
+        condition: any
+        delay: 30s
+      resources:
+        limits:
+          memory: 256M
+
+networks:
+  interna:
+    driver: overlay
+    attachable: true
+  traefik_public:
+    external: true
+
+volumes:
+  pgdata:
+  arquivos:
+
+secrets:
+  postgres_senha:
+    external: true
+    name: unistore_postgres_senha
+  auth_secret:
+    external: true
+    name: unistore_auth_secret
