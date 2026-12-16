@@ -4,12 +4,19 @@
 #   curl -fsSL https://raw.githubusercontent.com/alexanderdebrito/uni-store/rk/charming-ptolemy-ztxvkn/deploy/instalar-vps.sh | sudo bash
 #
 # Variáveis opcionais: DOMINIO (padrão: hostname da VPS), BRANCH, DIR.
-# Ele para antes de mexer em qualquer coisa se as portas 80/443 já estiverem em uso.
+#
+# VPS com Docker Swarm + Traefik (rede traefik_public): a Unistore entra como a stack `unistore`
+# atrás do Traefik (deploy/unistore.sh). DOMINIO é obrigatório e não pode estar em uso por outra stack.
+# Sem isso: compose com Caddy próprio; ele para antes de mexer em qualquer coisa se 80/443 estiverem em uso.
 set -euo pipefail
 
 REPO="https://github.com/alexanderdebrito/uni-store.git"
 BRANCH="${BRANCH:-rk/charming-ptolemy-ztxvkn}"
 DIR="${DIR:-/opt/uni-store}"
+DOMINIO_DADO="${DOMINIO:-}"
+if [ -z "$DOMINIO_DADO" ] && [ -f "$DIR/.env" ]; then
+  DOMINIO="$(sed -n 's/^DOMINIO="\{0,1\}\([^"]*\)"\{0,1\}$/\1/p' "$DIR/.env")"
+fi
 DOMINIO="${DOMINIO:-$(hostname -f)}"
 
 ok()   { echo -e "\033[32m✔ $*\033[0m"; }
@@ -20,11 +27,29 @@ erro() { echo -e "\033[31m✖ $*\033[0m"; exit 1; }
 
 info "Domínio: $DOMINIO   Pasta: $DIR"
 
+# 0. Swarm + Traefik já no servidor?
+SWARM=""
+if command -v docker >/dev/null && [ "$(docker info --format '{{.Swarm.LocalNodeState}}' 2>/dev/null)" = active ] \
+  && docker network inspect traefik_public >/dev/null 2>&1; then
+  SWARM=1
+  [ -n "$DOMINIO_DADO" ] || [ -f "$DIR/.env" ] || erro "VPS com Swarm + Traefik: informe o domínio (DOMINIO=unistore.seudominio.com). Nada foi alterado."
+  for s in $(docker service ls -q); do
+    nome="$(docker service inspect -f '{{.Spec.Name}}' "$s")"
+    case "$nome" in unistore_*) continue ;; esac
+    if grep -qF "Host(\`$DOMINIO\`)" <<<"$(docker service inspect -f '{{json .Spec.Labels}}' "$s")"; then
+      erro "O domínio $DOMINIO já é usado por $nome. Escolha outro. Nada foi alterado."
+    fi
+  done
+  ok "Swarm + Traefik encontrados; a Unistore entra como a stack 'unistore' atrás do Traefik"
+fi
+
 # 1. Portas 80/443: o Caddy da Unistore precisa delas para o HTTPS.
 #    Com PROXY_EXISTENTE=1 o Caddy não sobe: o app fica só em 127.0.0.1:APP_PORTA
 #    e o proxy que já existe na VPS (nginx, Traefik...) encaminha o domínio para lá.
 PERFIL="caddy"
-if [ "${PROXY_EXISTENTE:-}" = "1" ]; then
+if [ -n "$SWARM" ]; then
+  PERFIL=""
+elif [ "${PROXY_EXISTENTE:-}" = "1" ]; then
   PERFIL=""
   info "PROXY_EXISTENTE=1: sem Caddy; o proxy atual da VPS atende o domínio"
 elif [ ! -f "$DIR/.env" ]; then
@@ -38,7 +63,7 @@ fi
 
 # Porta interna do app: a primeira livre a partir de 3010.
 APP_PORTA="${APP_PORTA:-3010}"
-while ss -ltnH "( sport = :$APP_PORTA )" 2>/dev/null | grep -q .; do
+while [ -n "$(ss -ltnH "( sport = :$APP_PORTA )" 2>/dev/null)" ]; do
   APP_PORTA=$((APP_PORTA + 1))
 done
 
@@ -86,11 +111,14 @@ grep -q '^COMPOSE_PROFILES=' .env || echo "COMPOSE_PROFILES=\"$PERFIL\"" >> .env
 grep -q '^APP_PORTA=' .env || echo "APP_PORTA=\"$APP_PORTA\"" >> .env
 
 # 5. Firewall do Ubuntu, se estiver ligado.
-if [ -n "$PERFIL" ] && command -v ufw >/dev/null && ufw status | grep -q "Status: active"; then
+if [ -n "$PERFIL" ] && command -v ufw >/dev/null && grep -q "Status: active" <<<"$(ufw status)"; then
   ufw allow 80/tcp >/dev/null; ufw allow 443/tcp >/dev/null; ok "ufw: 80/443 liberadas"
 fi
 
 # 6. Sobe tudo.
+if [ -n "$SWARM" ]; then
+  exec bash "$DIR/deploy/unistore.sh" implantar
+fi
 info "Construindo e subindo (leva uns 3–5 minutos na primeira vez)"
 docker compose up -d --build
 
