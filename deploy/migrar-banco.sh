@@ -41,7 +41,7 @@ sed -e '/^CREATE SCHEMA public;/d' -e '/^COMMENT ON SCHEMA public/d' "$DUMP" \
   | docker compose exec -T db psql -U unistore -d unistore -v ON_ERROR_STOP=1 -q
 
 echo "4/4 Subindo o app (aplica migrações pendentes, se houver)"
-docker compose up -d --build app caddy backup
+docker compose up -d --build
 
 echo
 echo "Pronto. Confira as contagens:"

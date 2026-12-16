@@ -1,5 +1,9 @@
 # UNI STORE na VPS: app + PostgreSQL + Caddy (HTTPS automático) + backup diário.
 # Uso: cp deploy/env.example .env && (edite o .env) && docker compose up -d --build
+#
+# O Caddy só sobe com COMPOSE_PROFILES=caddy no .env (VPS com 80/443 livres).
+# Se a VPS já tem um proxy (nginx, Traefik...) nas portas 80/443, deixe
+# COMPOSE_PROFILES vazio e aponte esse proxy para APP_PORTA (só localhost).
 
 services:
   db:
@@ -30,11 +34,15 @@ services:
       DIRECT_URL: postgresql://unistore:${POSTGRES_PASSWORD}@db:5432/unistore
       STORAGE_DIR: /data/arquivos
       AUTH_TRUST_HOST: "true"
+    ports:
+      # Só na própria VPS (127.0.0.1): o acesso público passa pelo proxy.
+      - "127.0.0.1:${APP_PORTA:-3010}:3000"
     volumes:
       - arquivos:/data/arquivos
 
   caddy:
     image: caddy:2-alpine
+    profiles: [caddy]
     restart: unless-stopped
     depends_on: [app]
     ports:

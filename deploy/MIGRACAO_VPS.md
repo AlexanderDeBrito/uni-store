@@ -34,11 +34,28 @@ necessário.
 No painel da Hostinger: **VPS → Terminal do navegador**, e rode:
 
 ```bash
-curl -fsSL https://raw.githubusercontent.com/alexanderdebrito/uni-store/rk/affectionate-faraday-c2xpd4/deploy/instalar-vps.sh | bash
+curl -fsSL https://raw.githubusercontent.com/alexanderdebrito/uni-store/rk/charming-ptolemy-ztxvkn/deploy/instalar-vps.sh | bash
 ```
 
-O script não apaga nada: se as portas 80/443 estiverem ocupadas por outro
-serviço, ele para sem alterar nada. Depois, para trazer os dados do Supabase
+Antes, para ver o que já roda na VPS (só leitura, não altera nada):
+
+```bash
+curl -fsSL https://raw.githubusercontent.com/alexanderdebrito/uni-store/rk/charming-ptolemy-ztxvkn/deploy/inspecionar-vps.sh | bash
+```
+
+O instalador não apaga nada: se as portas 80/443 estiverem ocupadas por outro
+serviço, ele para sem alterar nada.
+
+**Se a VPS já tem um proxy nas portas 80/443** (nginx, Traefik, outro Caddy),
+instale sem o Caddy da Unistore:
+
+```bash
+curl -fsSL https://raw.githubusercontent.com/alexanderdebrito/uni-store/rk/charming-ptolemy-ztxvkn/deploy/instalar-vps.sh | PROXY_EXISTENTE=1 bash
+```
+
+O app fica só em `127.0.0.1:APP_PORTA` (3010, ou a próxima livre; está no
+`.env`) e o proxy que já existe passa a encaminhar o domínio da Unistore para
+essa porta. Nada do que já roda é parado. Depois, para trazer os dados do Supabase
 (com o projeto despausado):
 
 ```bash
