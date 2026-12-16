@@ -14,6 +14,15 @@ const db = new PrismaClient()
 const BUCKET = "uni-store"
 const PREFIXO_LOCAL = "/api/arquivos/"
 
+/** Mesmo critério do upload (nomeSeguro em src/lib/storage.ts): a rota /api/arquivos só serve esses nomes. */
+function parteSegura(parte: string): string {
+  return parte
+    .normalize("NFD")
+    .replace(/[\u0300-\u036f]/g, "")
+    .replace(/[^a-zA-Z0-9._-]/g, "-")
+    .slice(-80)
+}
+
 async function main() {
   const base = process.argv[2]?.replace(/\/+$/, "")
   const raiz = process.env.STORAGE_DIR
@@ -38,8 +47,9 @@ async function main() {
       `${prefixoSupabase}%`
     )
     for (const { id, url } of linhas) {
-      const caminho = decodeURIComponent(url.slice(prefixoSupabase.length))
-      if (caminho.split("/").some((p) => p === ".." || p === "")) {
+      const original = decodeURIComponent(url.slice(prefixoSupabase.length))
+      const caminho = original.split("/").map(parteSegura).join("/")
+      if (caminho.split("/").some((p) => p === "." || p === ".." || p === "")) {
         console.warn(`  ignorado (caminho estranho): ${url}`)
         falhas++
         continue

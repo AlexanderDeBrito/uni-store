@@ -102,12 +102,12 @@ implantar() {
 fumaca() { # pelo Traefik, como o navegador
   local codigo="" fim=$((SECONDS + 90))
   while [ $SECONDS -lt $fim ]; do
-    codigo="$(curl -s -o /dev/null -w '%{http_code}' --resolve "$DOMINIO:443:127.0.0.1" -k --max-time 10 "https://$DOMINIO/api/health" || true)"
+    codigo="$(curl -s --noproxy '*' -o /dev/null -w '%{http_code}' --resolve "$DOMINIO:443:127.0.0.1" -k --max-time 10 "https://$DOMINIO/api/health" || true)"
     [ "$codigo" = 200 ] && break
     sleep 5
   done
   if [ "$codigo" = 200 ]; then
-    log "https://$DOMINIO/api/health -> $(curl -s --resolve "$DOMINIO:443:127.0.0.1" -k --max-time 10 "https://$DOMINIO/api/health")"
+    log "https://$DOMINIO/api/health -> $(curl -s --noproxy '*' --resolve "$DOMINIO:443:127.0.0.1" -k --max-time 10 "https://$DOMINIO/api/health")"
   else
     log "ATENÇÃO: https://$DOMINIO/api/health pelo Traefik respondeu '$codigo' (o DNS aponta para esta VPS?)"
   fi
@@ -138,7 +138,7 @@ migrar_banco() {
     fi
     log "   FORCAR=1: backup do banco local antes de apagar"
     backup_agora
-    psql_db -v ON_ERROR_STOP=1 -qc "drop schema public cascade; create schema public;"
+    psql_db -v ON_ERROR_STOP=1 -qc "set client_min_messages = warning; drop schema public cascade; create schema public;"
   fi
 
   log "3/5 importando no PostgreSQL local"

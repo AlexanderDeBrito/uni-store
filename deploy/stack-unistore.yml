@@ -81,6 +81,8 @@ services:
       retries: 12
     stop_grace_period: 60s
     deploy:
+      # dnsrr: o nome aponta direto para o container (sem IP virtual); uma réplica só, sem porta publicada.
+      endpoint_mode: dnsrr
       replicas: 1
       update_config:
         order: stop-first

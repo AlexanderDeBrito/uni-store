@@ -8,7 +8,8 @@
 # Pede a connection string do Supabase (Session pooler) no terminal, sem eco: ela não fica em arquivo nem histórico.
 #
 # Variáveis: DOMINIO (padrão unistore.britechsolucoes.com), USUARIO (brito), USUARIO_NOME (Brito),
-#   USUARIO_SENHA (obrigatória), SUPABASE_REF, BRANCH, REMIGRAR=1 (copia o Supabase de novo, APAGANDO o banco local).
+#   USUARIO_SENHA (obrigatória), SUPABASE_REF, BRANCH, REMIGRAR=1 (copia o Supabase de novo, APAGANDO o banco local),
+#   ACESSO_LOCAL=1 (valida falando direto com o Traefik desta máquina, sem depender do DNS).
 set -euo pipefail
 set +x
 
@@ -71,6 +72,9 @@ bash "$U" backup
 
 titulo "6/6 Validação pelo endereço público"
 B="https://$DOMINIO"; J="$(mktemp)"; trap 'rm -f "$J"' EXIT
+if [ "${ACESSO_LOCAL:-}" = 1 ]; then
+  curl() { command curl --noproxy '*' --resolve "$DOMINIO:443:127.0.0.1" "$@"; }
+fi
 falhas=()
 checar() { if eval "$2"; then echo "  OK    $1"; else echo "  FALHA $1"; falhas+=("$1"); fi; }
 
