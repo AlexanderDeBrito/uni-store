@@ -13,6 +13,10 @@
 set -euo pipefail
 set +x
 
+# Tudo dentro de main(), chamada na última linha: com "curl | bash" o bash lê o script pela entrada padrão, e um
+# comando que leia a entrada (docker exec -i, apt) engoliria o resto do script. Assim ele é lido inteiro antes.
+main() {
+
 BRANCH="${BRANCH:-rk/charming-ptolemy-ztxvkn}"
 DIR=/opt/uni-store
 DOMINIO="${DOMINIO:-unistore.britechsolucoes.com}"
@@ -129,3 +133,6 @@ else
   echo "Logs do app: bash $U logs"
   exit 1
 fi
+}
+
+main "$@" </dev/null

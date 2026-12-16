@@ -10,6 +10,10 @@
 # Sem isso: compose com Caddy próprio; ele para antes de mexer em qualquer coisa se 80/443 estiverem em uso.
 set -euo pipefail
 
+# Tudo dentro de main(), chamada na última linha: com "curl | bash" o bash lê o script pela entrada padrão, e um
+# comando que leia a entrada (docker exec -i, apt) engoliria o resto do script. Assim ele é lido inteiro antes.
+main() {
+
 REPO="https://github.com/alexanderdebrito/uni-store.git"
 BRANCH="${BRANCH:-rk/charming-ptolemy-ztxvkn}"
 DIR="${DIR:-/opt/uni-store}"
@@ -141,3 +145,6 @@ else
 fi
 echo "Crie seu usuário com:"
 echo "  cd $DIR && docker compose exec app npm run user:create -- brito 'SUA_SENHA' Brito"
+}
+
+main "$@" </dev/null
