@@ -6,135 +6,96 @@ Hoje o app roda na **Vercel** e o banco no **Supabase (plano Free)**.
 
 - O Supabase Free **pausa o projeto após ~7 dias sem uso**. É isso que faz o
   banco "cair" e exigir restart manual no painel.
-- Existia um job no GitHub Actions (`.github/workflows/keep-alive.yml`) para
-  evitar a pausa, mas **ele nunca funcionou**: todas as execuções falham com
-  *"The job was not started because your account is locked due to a billing
-  issue"* (conta do GitHub com pendência de cobrança). Além disso, o GitHub
-  desligou o agendamento em 25/10/2026 por 60 dias sem commits.
+- O job `.github/workflows/keep-alive.yml` que deveria evitar a pausa **nunca
+  rodou**: todas as execuções falham com *"account is locked due to a billing
+  issue"* (pendência de cobrança na conta do GitHub).
 
 Na VPS o PostgreSQL roda junto do app, sem pausa, com backup diário.
 
-## O que roda na VPS
+## Como fica na VPS (srv2266189, Docker Swarm + Traefik)
 
-`docker-compose.yml` sobe 4 serviços:
+A VPS já roda outros sistemas (razao, vanto, lume, resta, lavrato) como stacks
+do Docker Swarm atrás de um **Traefik** (stack `base`, portas 80/443, HTTPS
+automático). A Unistore entra do mesmo jeito, como a stack **`unistore`**, sem
+abrir porta e sem mexer em nada das outras:
 
-| Serviço  | O que faz |
-|----------|-----------|
-| `db`     | PostgreSQL 17. **Não** fica exposto na internet. Dados no volume `pgdata`. |
-| `app`    | A UNI STORE (Next.js). Aplica as migrações ao iniciar. Artes no volume `arquivos`. |
-| `caddy`  | HTTPS automático (Let's Encrypt) na porta 80/443. |
-| `backup` | `pg_dump` diário em `./backups/`, guardando os últimos 14. |
+| Serviço           | O que faz |
+|-------------------|-----------|
+| `unistore_web`    | O app (Next.js). Aplica as migrações ao iniciar. Artes no volume `unistore_arquivos`. Exposto só pelo Traefik. |
+| `unistore_db`     | PostgreSQL 17, só na rede interna da stack. Dados no volume `unistore_pgdata`. |
+| `unistore_backup` | `pg_dump` diário em `/opt/uni-store/backups/`, guardando os últimos 14. |
 
-As artes (modelos, produtos, pedidos) passam a ficar no disco da VPS
-(`STORAGE_DIR`), servidas em `/api/arquivos/...`. O Supabase deixa de ser
-necessário.
+- **Endereço:** `https://unistore.britechsolucoes.com`. O
+  `srv2266189.hstgr.cloud` já é do Razão. O subdomínio já chega à VPS pelo
+  Cloudflare (o registro `*` do britechsolucoes.com), e a rota da Unistore tem
+  prioridade sobre o "pega-tudo" do lume. Para trocar de domínio, mude
+  `DOMINIO` no `.env` e rode `unistore.sh implantar`.
+- **Senhas:** `/opt/uni-store/.env` (root, 600), geradas na instalação. Entram
+  nos serviços como Docker secrets (`unistore_postgres_senha`,
+  `unistore_auth_secret`); `docker inspect` não as mostra.
+- Arquivos: `deploy/stack-unistore.yml` (a stack), `deploy/unistore.sh`
+  (operação), `deploy/tudo.sh` (instalação completa),
+  `deploy/instalar-vps.sh` (instalador; detecta Swarm + Traefik).
 
-## Caminho rápido (VPS que já tem outras coisas)
+## Instalação completa (um comando)
 
-No painel da Hostinger: **VPS → Terminal do navegador**, e rode:
-
-```bash
-curl -fsSL https://raw.githubusercontent.com/alexanderdebrito/uni-store/rk/charming-ptolemy-ztxvkn/deploy/instalar-vps.sh | bash
-```
-
-Antes, para ver o que já roda na VPS (só leitura, não altera nada):
-
-```bash
-curl -fsSL https://raw.githubusercontent.com/alexanderdebrito/uni-store/rk/charming-ptolemy-ztxvkn/deploy/inspecionar-vps.sh | bash
-```
-
-O instalador não apaga nada: se as portas 80/443 estiverem ocupadas por outro
-serviço, ele para sem alterar nada.
-
-**Se a VPS já tem um proxy nas portas 80/443** (nginx, Traefik, outro Caddy),
-instale sem o Caddy da Unistore:
+1. No Supabase, se o projeto estiver pausado, clique em **Restore** e espere
+   ficar ativo.
+2. No painel da Hostinger: **VPS → Terminal**, cole:
 
 ```bash
-curl -fsSL https://raw.githubusercontent.com/alexanderdebrito/uni-store/rk/charming-ptolemy-ztxvkn/deploy/instalar-vps.sh | PROXY_EXISTENTE=1 bash
+curl -fsSL https://raw.githubusercontent.com/alexanderdebrito/uni-store/rk/charming-ptolemy-ztxvkn/deploy/tudo.sh | USUARIO_SENHA='SUA_SENHA' bash
 ```
 
-O app fica só em `127.0.0.1:APP_PORTA` (3010, ou a próxima livre; está no
-`.env`) e o proxy que já existe passa a encaminhar o domínio da Unistore para
-essa porta. Nada do que já roda é parado. Depois, para trazer os dados do Supabase
-(com o projeto despausado):
+3. Quando pedir, cole a connection string do Supabase (**Connect → Session
+   pooler**, com a senha do banco no lugar de `[YOUR-PASSWORD]`). Ela não
+   aparece na tela e não fica salva.
 
-```bash
-cd /opt/uni-store
-FORCAR=1 SUPABASE_DB_URL='<connection string do Session pooler>' ./deploy/migrar-banco.sh
-docker compose exec app npx tsx prisma/migrar-arquivos.ts https://<ref>.supabase.co
-docker compose exec app npm run user:create -- brito '<senha>' Brito
-```
+Ele instala a stack, copia o banco e as artes do Supabase, cria o usuário
+`brito`, faz um backup e valida tudo pelo endereço público: saúde, login,
+arte carregando, backup gerado e contagens iguais às do Supabase. No fim
+mostra **TUDO OK** ou o que falhou.
 
-(`FORCAR=1` porque o app já criou as tabelas vazias na instalação; o usuário
-é criado por último porque a importação substitui a tabela de usuários.)
-
-## Passo a passo (manual)
-
-### 0. Pré-requisitos
-- Um domínio/subdomínio com registro **A** apontando para o IP da VPS.
-- No painel da Hostinger: VPS com Ubuntu, firewall liberando **22, 80 e 443**.
-
-### 1. Preparar a VPS (uma vez)
-```bash
-ssh root@IP_DA_VPS
-curl -fsSL https://get.docker.com | sh
-git clone https://github.com/alexanderdebrito/uni-store.git /opt/uni-store
-cd /opt/uni-store
-cp deploy/env.example .env
-nano .env   # preencha DOMINIO, POSTGRES_PASSWORD, AUTH_SECRET, ADMIN_*
-```
-Dica: reaproveite o `AUTH_SECRET` da Vercel. Gere a senha do banco com
-`openssl rand -hex 24`.
-
-### 2. Despausar o Supabase
-No painel do Supabase, se o projeto estiver pausado, clique em **Restore**.
-Pegue a connection string em **Connect → Session pooler** (funciona em IPv4).
-
-### 3. Migrar o banco
-```bash
-SUPABASE_DB_URL='postgresql://postgres.<ref>:<SENHA>@aws-0-<regiao>.pooler.supabase.com:5432/postgres' \
-  ./deploy/migrar-banco.sh
-```
-O script exporta o Supabase (cópia fica em `backups/`), importa no Postgres
-local, sobe o app e mostra a contagem de usuários/produtos/vendas para conferir.
-
-### 4. Migrar as artes
-```bash
-docker compose exec app npx tsx prisma/migrar-arquivos.ts https://<ref>.supabase.co
-```
-Pode rodar de novo se algo falhar; o que já foi migrado é ignorado.
-
-### 5. Criar usuários
-```bash
-docker compose exec app npm run user:create -- <login> '<senha>' <Nome>
-```
-O login pode ser um e-mail ou um nome simples (ex.: `brito`); a tela de login
-aceita os dois, sem diferenciar maiúsculas. Rodar de novo com o mesmo login
-**troca a senha**.
-
-### 6. Conferir e virar a chave
-- `https://SEU_DOMINIO/api/health` deve responder `{"db":"ok"}`.
-- Entre no painel, abra um modelo com arte e veja se a imagem carrega.
-- Se usavam o domínio da Vercel, aponte o domínio para a VPS e desative o
-  projeto na Vercel. Depois de alguns dias estável, o Supabase pode ser
-  desligado e o workflow `keep-alive.yml` removido.
+Rodar de novo é seguro: atualiza o código e **não** copia o Supabase outra vez
+(só com `REMIGRAR=1`, que apaga o banco da VPS antes, depois de um backup).
 
 ## Operação do dia a dia
 
+Tudo pelo `unistore.sh`, como root:
+
 ```bash
-cd /opt/uni-store
-docker compose ps                  # status
-docker compose logs -f app         # logs do app
-git pull && docker compose up -d --build app   # atualizar para a versão nova
+U=/opt/uni-store/deploy/unistore.sh
+bash $U status                      # serviços, últimos backups e saúde
+bash $U atualizar                   # baixa a versão nova do branch e reimplanta
+bash $U logs                        # logs do app (Ctrl+C sai)
+bash $U usuario <login> '<senha>' [Nome]   # cria usuário ou troca a senha
+bash $U backup                      # backup agora
+bash $U restaurar /opt/uni-store/backups/unistore-AAAA-MM-DD.dump
 ```
 
-**Restaurar um backup:**
-```bash
-docker compose stop app
-docker compose exec -T db pg_restore -U unistore -d unistore --clean --if-exists < backups/unistore-AAAA-MM-DD.dump
-docker compose start app
-```
+- **Atualizar** constrói a imagem do commit novo e troca o app sem derrubar
+  (sobe o novo, depois para o velho; se o novo não ficar saudável, volta).
+- **Restaurar** pede confirmação (digite `restaurar`), faz um backup de
+  segurança do estado atual, para o app, restaura e religa.
+- Backup no mesmo disco não protege contra perda da VPS: copie
+  `/opt/uni-store/backups/` para fora de vez em quando, ou ligue o backup
+  automático da Hostinger.
 
-Recomendado: copiar a pasta `backups/` para fora da VPS de vez em quando (ou
-ativar o backup automático da Hostinger), porque backup no mesmo disco não
-protege contra perda da máquina.
+## Para desligar Vercel e Supabase (depois de alguns dias estável)
+
+1. Usar só `https://unistore.britechsolucoes.com`. Se houver um domínio
+   próprio na Vercel, apontá-lo para a VPS e trocar o `DOMINIO`.
+2. Desativar o projeto na Vercel.
+3. Apagar `.github/workflows/keep-alive.yml` (nunca rodou e não serve mais).
+4. Baixar um último dump do Supabase (o `tudo.sh` já deixou um em
+   `/opt/uni-store/backups/supabase-*.sql`) e então pausar/apagar o projeto.
+5. Depois de tudo isso, tirar do código o caminho do Supabase Storage
+   (`SUPABASE_URL` / `SUPABASE_SERVICE_ROLE_KEY` em `src/lib/storage.ts`).
+
+## VPS sem Swarm (alternativa)
+
+Numa VPS limpa, o `docker-compose.yml` sobe app + Postgres + Caddy (HTTPS
+próprio nas portas 80/443) + backup. O `instalar-vps.sh` usa esse caminho
+quando não encontra Swarm + Traefik. Se as portas 80/443 estiverem ocupadas
+por outro proxy, ele para sem mudar nada; com `PROXY_EXISTENTE=1`, sobe sem o
+Caddy e deixa o app em `127.0.0.1:APP_PORTA`.
