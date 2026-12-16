@@ -99,17 +99,18 @@ implantar() {
   fumaca
 }
 
-fumaca() { # pelo Traefik, como o navegador
-  local codigo="" fim=$((SECONDS + 90))
+fumaca() { # pelo Traefik, como o navegador; só vale a resposta do próprio app
+  local resp="" fim=$((SECONDS + 120))
   while [ $SECONDS -lt $fim ]; do
-    codigo="$(curl -s --noproxy '*' -o /dev/null -w '%{http_code}' --resolve "$DOMINIO:443:127.0.0.1" -k --max-time 10 "https://$DOMINIO/api/health" || true)"
-    [ "$codigo" = 200 ] && break
+    resp="$(curl -s --noproxy '*' --resolve "$DOMINIO:443:127.0.0.1" -k --max-time 10 "https://$DOMINIO/api/health" || true)"
+    [ "$resp" = '{"db":"ok"}' ] && break
     sleep 5
   done
-  if [ "$codigo" = 200 ]; then
-    log "https://$DOMINIO/api/health -> $(curl -s --noproxy '*' --resolve "$DOMINIO:443:127.0.0.1" -k --max-time 10 "https://$DOMINIO/api/health")"
+  if [ "$resp" = '{"db":"ok"}' ]; then
+    log "https://$DOMINIO/api/health -> $resp (pelo Traefik)"
   else
-    log "ATENÇÃO: https://$DOMINIO/api/health pelo Traefik respondeu '$codigo' (o DNS aponta para esta VPS?)"
+    log "ATENÇÃO: https://$DOMINIO/api/health pelo Traefik não respondeu {\"db\":\"ok\"}: $(head -c 200 <<<"$resp")"
+    return 1
   fi
 }
 

@@ -79,8 +79,13 @@ fi
 falhas=()
 checar() { if eval "$2"; then echo "  OK    $1"; else echo "  FALHA $1"; falhas+=("$1"); fi; }
 
-saude="$(curl -sk --max-time 20 "$B/api/health" || true)"
-checar "$B/api/health -> $saude" '[ "$saude" = "{\"db\":\"ok\"}" ]'
+saude=""; fim=$((SECONDS + 120))
+while [ $SECONDS -lt $fim ]; do
+  saude="$(curl -sk --max-time 20 "$B/api/health" || true)"
+  [ "$saude" = '{"db":"ok"}' ] && break
+  sleep 5
+done
+checar "$B/api/health -> $(head -c 120 <<<"$saude")" '[ "$saude" = "{\"db\":\"ok\"}" ]'
 
 csrf="$(curl -sk -c "$J" -b "$J" --max-time 20 "$B/api/auth/csrf" | sed -n 's/.*"csrfToken":"\([^"]*\)".*/\1/p')"
 curl -sk -c "$J" -b "$J" -o /dev/null --max-time 20 -X POST "$B/api/auth/callback/credentials" \
