@@ -29,7 +29,36 @@ As artes (modelos, produtos, pedidos) passam a ficar no disco da VPS
 (`STORAGE_DIR`), servidas em `/api/arquivos/...`. O Supabase deixa de ser
 necessário.
 
-## Caminho rápido (VPS que já tem outras coisas)
+## Como está instalado hoje (VPS da Hostinger, desde 16/12/2026)
+
+No ar em **https://unistore.britechsolucoes.com**, em `/opt/uni-store`.
+
+A VPS já roda outros sistemas, e as portas 80/443 são de um **Traefik em Docker
+Swarm** que todos dividem. Por isso a instalação real **não usa** o
+`docker-compose.yml` nem o Caddy: usa a stack `unistore` de `deploy/vps/`.
+
+| Arquivo | O que faz |
+|---------|-----------|
+| `deploy/vps/stack.yml` | Serviços `loja` (app), `banco` (Postgres 17, só na rede interna) e `backup` (dump diário, guarda 14). |
+| `deploy/vps/implantar.sh` | Cria o `.env` (600) com senhas aleatórias na 1ª vez, constrói a imagem e sobe a stack. Rodar de novo atualiza. |
+| `deploy/vps/backup.sh` | O laço do backup, em `/opt/uni-store/backups`. |
+
+> **Atenção:** nesta VPS, **não** rode `docker compose ...` nem `deploy/migrar-banco.sh`.
+> Eles sobem um segundo banco, separado do que está no ar. Os comandos abaixo
+> (caminho rápido e manual) valem só para uma VPS vazia.
+
+```bash
+cd /opt/uni-store
+git pull && bash deploy/vps/implantar.sh          # atualizar para a versão nova
+docker service ls --filter name=unistore          # status
+docker service logs -f unistore_loja              # logs do app
+docker exec $(docker ps -q -f name=unistore_loja.) npm run user:create -- <login> '<senha>' <Nome>
+```
+
+Trocar de domínio: aponte o registro A para o IP da VPS, mude `DOMINIO` no
+`.env` e rode `bash deploy/vps/implantar.sh`.
+
+## Caminho rápido (VPS vazia)
 
 No painel da Hostinger: **VPS → Terminal do navegador**, e rode:
 

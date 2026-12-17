@@ -1,0 +1,109 @@
+# UNI STORE numa VPS que já tem Traefik (Docker Swarm) nas portas 80/443.
+# Não usa o Caddy do docker-compose.yml: quem recebe o HTTPS é o Traefik.
+# Quem sobe esta stack é o deploy/vps/implantar.sh.
+#
+# Segredos: ficam só no .env (600), montado como arquivo. Não entram na definição dos serviços.
+# Os nomes "loja" e "banco" são únicos na VPS de propósito: a rede traefik_public é
+# compartilhada, e um nome como "app" ou "web" se misturaria com o de outro sistema.
+
+x-log: &log
+  driver: json-file
+  options:
+    max-size: "10m"
+    max-file: "3"
+
+services:
+  loja:
+    image: ${IMAGEM:?rode pelo implantar.sh}
+    environment:
+      STORAGE_DIR: /data/arquivos
+      AUTH_TRUST_HOST: "true"
+    volumes:
+      - ${DIR:?}/.env:/app/.env:ro
+      - arquivos:/data/arquivos
+    networks: [interna, traefik_public]
+    logging: *log
+    healthcheck:
+      test: ["CMD", "node", "-e", "fetch('http://127.0.0.1:3000/api/health').then(r=>process.exit(r.ok?0:1),()=>process.exit(1))"]
+      interval: 15s
+      timeout: 5s
+      retries: 5
+      start_period: 90s
+    deploy:
+      replicas: 1
+      update_config:
+        order: stop-first
+        failure_action: rollback
+      restart_policy:
+        condition: any
+        delay: 5s
+      resources:
+        limits:
+          memory: 768M
+      labels:
+        - traefik.enable=true
+        - traefik.swarm.network=traefik_public
+        - traefik.http.routers.unistore.rule=Host(`${DOMINIO:?}`)
+        - traefik.http.routers.unistore.entrypoints=websecure
+        - traefik.http.routers.unistore.priority=100
+        - traefik.http.routers.unistore.tls=true
+        - traefik.http.routers.unistore.tls.certresolver=leresolver
+        - traefik.http.middlewares.unistore-limite.buffering.maxRequestBodyBytes=12000000
+        - traefik.http.routers.unistore.middlewares=unistore-limite
+        - traefik.http.services.unistore.loadbalancer.server.port=3000
+
+  banco:
+    image: postgres:17-alpine
+    entrypoint: ["sh", "-c", ". /run/unistore.env; export POSTGRES_PASSWORD; exec docker-entrypoint.sh postgres"]
+    environment:
+      POSTGRES_DB: unistore
+      POSTGRES_USER: unistore
+    volumes:
+      - ${DIR:?}/.env:/run/unistore.env:ro
+      - pgdata:/var/lib/postgresql/data
+    networks: [interna]
+    logging: *log
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U unistore -d unistore"]
+      interval: 10s
+      timeout: 5s
+      retries: 12
+    stop_grace_period: 60s
+    deploy:
+      replicas: 1
+      update_config:
+        order: stop-first
+      restart_policy:
+        condition: any
+        delay: 5s
+      resources:
+        limits:
+          memory: 512M
+
+  backup:
+    image: postgres:17-alpine
+    entrypoint: ["sh", "/backup.sh"]
+    volumes:
+      - ${DIR:?}/.env:/run/unistore.env:ro
+      - ${DIR:?}/deploy/vps/backup.sh:/backup.sh:ro
+      - ${DIR:?}/backups:/backups
+    networks: [interna]
+    logging: *log
+    deploy:
+      replicas: 1
+      restart_policy:
+        condition: any
+        delay: 30s
+      resources:
+        limits:
+          memory: 128M
+
+networks:
+  interna:
+    driver: overlay
+  traefik_public:
+    external: true
+
+volumes:
+  pgdata:
+  arquivos:
