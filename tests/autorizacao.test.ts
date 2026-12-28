@@ -1,9 +1,14 @@
 import { readFileSync, readdirSync } from "node:fs"
 import path from "node:path"
 import { beforeEach, describe, expect, it, vi } from "vitest"
-import { SEM_PERMISSAO, exigir, exigirNaAction } from "@/lib/auth"
+import {
+  SEM_PERMISSAO,
+  TROCA_PENDENTE,
+  exigir,
+  exigirNaAction,
+} from "@/lib/auth"
 import { db } from "@/lib/db"
-import { pode, type Permissao } from "@/lib/permissoes"
+import { PERMISSOES, pode, type Permissao } from "@/lib/permissoes"
 import { registrarAjuste } from "@/server/estoque"
 import { salvarEvento } from "@/server/eventos"
 import { criarPedido } from "@/server/pedidos-producao"
@@ -22,8 +27,11 @@ vi.mock("@/lib/auth", async (original) => {
 const SRC = path.join(RAIZ, "src")
 const PARA_LOGIN = { name: "RedirectDeTeste", url: "/login" }
 
+// Só para quem está com a senha provisória pendente (ver minha-senha.test.ts).
+type SemPermissao = "PUBLICA" | "TROCA_PENDENTE"
+
 /** Toda server action do sistema. Action nova sem linha aqui reprova o teste. */
-const ACTIONS: Record<string, Record<string, Permissao | "PUBLICA">> = {
+const ACTIONS: Record<string, Record<string, Permissao | SemPermissao>> = {
   "app/login/actions.ts": { login: "PUBLICA" },
   "app/(admin)/actions.ts": { logout: "PUBLICA" },
   "server/clientes.ts": { buscarClientePorCpf: "vendas.criar" },
@@ -36,6 +44,10 @@ const ACTIONS: Record<string, Record<string, Permissao | "PUBLICA">> = {
     salvarEvento: "eventos.gerenciar",
     configurarLinkReserva: "eventos.gerenciar",
     duplicarEvento: "eventos.gerenciar",
+  },
+  "server/minha-senha.ts": {
+    alterarMinhaSenha: "dashboard.ver",
+    trocarSenhaProvisoria: "TROCA_PENDENTE",
   },
   "server/modelos.ts": {
     criarModeloRapido: "produtos.gerenciar",
@@ -69,6 +81,14 @@ const ACTIONS: Record<string, Record<string, Permissao | "PUBLICA">> = {
     atenderSolicitacaoComVenda: "solicitacoes.entregar",
   },
   "server/upload.ts": { prepararUpload: "produtos.gerenciar" },
+  "server/usuarios.ts": {
+    criarUsuario: "usuarios.gerenciar",
+    editarUsuario: "usuarios.gerenciar",
+    revogarAcesso: "usuarios.gerenciar",
+    reativarAcesso: "usuarios.gerenciar",
+    redefinirSenha: "usuarios.gerenciar",
+    buscarHistorico: "usuarios.gerenciar",
+  },
   "server/vendas.ts": {
     criarVenda: "vendas.criar",
     editarVenda: "vendas.editar",
@@ -77,12 +97,15 @@ const ACTIONS: Record<string, Record<string, Permissao | "PUBLICA">> = {
 }
 
 const PAGINAS: Record<string, Permissao> = {
+  "configuracoes/page.tsx": "usuarios.gerenciar",
+  "configuracoes/usuarios/page.tsx": "usuarios.gerenciar",
   "congregacoes/page.tsx": "organizacao.ver",
   "dashboard/page.tsx": "dashboard.ver",
   "estoque/movimentacoes/page.tsx": "estoque.ver",
   "estoque/page.tsx": "estoque.ver",
   "eventos/page.tsx": "eventos.ver",
   "layout.tsx": "dashboard.ver",
+  "minha-senha/page.tsx": "dashboard.ver",
   "pedidos/page.tsx": "producao.ver",
   "produtos/modelos/page.tsx": "produtos.gerenciar",
   "produtos/page.tsx": "produtos.ver",
@@ -107,7 +130,10 @@ async function carregar(modulo: string): Promise<Record<string, unknown>> {
 
 const protegidas = Object.entries(ACTIONS).flatMap(([modulo, acoes]) =>
   Object.entries(acoes)
-    .filter((a): a is [string, Permissao] => a[1] !== "PUBLICA")
+    .filter(
+      (a): a is [string, Permissao] =>
+        a[1] !== "PUBLICA" && a[1] !== "TROCA_PENDENTE"
+    )
     .map(([nome, permissao]) => ({ modulo, nome, permissao }))
 )
 
@@ -169,6 +195,37 @@ describe("cada action", () => {
     const barrada = { ok: false, message: SEM_PERMISSAO }
     if (pode("OPERADOR", permissao)) expect(resultado).not.toEqual(barrada)
     else expect(resultado).toEqual(barrada)
+  })
+})
+
+describe("com a senha provisória pendente", () => {
+  beforeEach(async () => {
+    const admin = await criarUsuario({ papel: "ADMIN", deveTrocarSenha: true })
+    comoUsuario(admin)
+  })
+
+  it("toda página interna leva a /trocar-senha", async () => {
+    for (const permissao of PERMISSOES) {
+      await expect(exigir(permissao), permissao).rejects.toMatchObject({
+        url: "/trocar-senha",
+      })
+    }
+  })
+
+  it("nenhuma action de negócio roda, nem para ADMIN", async () => {
+    for (const { modulo, nome } of protegidas) {
+      const action = (await carregar(modulo))[nome] as Action
+      const recusa = { ok: false, message: TROCA_PENDENTE }
+      const resultado = await action("TESTE", new FormData(), [])
+      // A busca de cliente não tem mensagem de erro: recusada, devolve null.
+      expect(resultado, nome).toEqual(
+        nome === "buscarClientePorCpf" ? null : recusa
+      )
+      expect(vi.mocked(exigirNaAction).mock.settledResults.at(-1), nome).toEqual({
+        type: "fulfilled",
+        value: recusa,
+      })
+    }
   })
 })
 

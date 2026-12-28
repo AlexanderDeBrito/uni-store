@@ -1,4 +1,4 @@
-import type { PrismaClient, Usuario } from "@prisma/client"
+import type { Prisma, Usuario } from "@prisma/client"
 
 /**
  * Usuário pelo login, sem diferenciar maiúsculas.
@@ -8,7 +8,7 @@ import type { PrismaClient, Usuario } from "@prisma/client"
  * tentativas.
  */
 export async function buscarUsuarioPorLogin(
-  db: PrismaClient,
+  db: Prisma.TransactionClient,
   login: string
 ): Promise<Usuario | null> {
   const [achado] = await db.$queryRaw<{ id: string }[]>`

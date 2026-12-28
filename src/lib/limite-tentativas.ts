@@ -23,7 +23,7 @@ export const LIMITE_ENVIO_PUBLICO: Regra = {
  * não pode ficar legível no banco.
  */
 export function chaveLimite(
-  escopo: "login" | "login-ip" | "envio",
+  escopo: "login" | "login-ip" | "senha-atual" | "envio",
   ...partes: string[]
 ): string {
   const hash = createHash("sha256").update(JSON.stringify(partes)).digest("hex")

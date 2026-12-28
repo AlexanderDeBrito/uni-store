@@ -1,5 +1,6 @@
 import { LogOut } from "lucide-react"
 import { exigir } from "@/lib/auth"
+import { PAPEIS } from "@/lib/constantes"
 import { db } from "@/lib/db"
 import { montarNavegacao } from "@/lib/navegacao"
 import { pode } from "@/lib/permissoes"
@@ -17,6 +18,11 @@ export default async function AdminLayout({
 }) {
   const usuario = await exigir("dashboard.ver")
   const grupos = montarNavegacao(usuario.papel)
+  const usuarioDoMenu = {
+    nome: usuario.nome,
+    email: usuario.email,
+    papel: PAPEIS[usuario.papel],
+  }
 
   // Badge de pedidos de produção vencidos e ainda não recebidos.
   const alertaPedidos = pode(usuario.papel, "producao.ver")
@@ -42,14 +48,18 @@ export default async function AdminLayout({
           <NavLinks grupos={grupos} alertaPedidos={alertaPedidos} />
         </div>
         <div className="border-t border-white/10 px-3 py-4">
-          <MenuUsuario nome={usuario.nome} email={usuario.email} />
+          <MenuUsuario {...usuarioDoMenu} />
         </div>
       </aside>
 
-      <div className="flex flex-1 flex-col lg:pl-[230px]">
+      <div className="flex min-w-0 flex-1 flex-col lg:pl-[230px]">
         {/* Header mobile */}
         <header className="sticky top-0 z-30 flex items-center gap-2 bg-sidebar px-3 py-2 text-white lg:hidden">
-          <MobileMenu grupos={grupos} alertaPedidos={alertaPedidos} />
+          <MobileMenu
+            grupos={grupos}
+            usuario={usuarioDoMenu}
+            alertaPedidos={alertaPedidos}
+          />
           <Marca tamanho={26} priority />
           <span className="text-sm font-semibold tracking-[0.18em]">
             UNI STORE

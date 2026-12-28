@@ -71,10 +71,14 @@ export type UsuarioAtual = NonNullable<
   Awaited<ReturnType<typeof obterUsuarioAtual>>
 >
 
-/** Barreira das PÁGINAS: devolve o usuário ou redireciona. */
+/**
+ * Barreira das PÁGINAS: devolve o usuário ou redireciona. Quem está com senha
+ * provisória só sai daqui para /trocar-senha.
+ */
 export async function exigir(permissao: Permissao): Promise<UsuarioAtual> {
   const usuario = await obterUsuarioAtual()
   if (!usuario) redirect("/login")
+  if (usuario.deveTrocarSenha) redirect("/trocar-senha")
   if (!pode(usuario.papel, permissao)) {
     // O painel é o destino de quem não pode: mandar de volta seria um laço.
     if (permissao === "dashboard.ver") {
@@ -85,11 +89,23 @@ export async function exigir(permissao: Permissao): Promise<UsuarioAtual> {
   return usuario
 }
 
+/**
+ * Única exceção à troca obrigatória: a página /trocar-senha e a action dela.
+ * Só passa quem está com a troca pendente.
+ */
+export async function exigirTrocaPendente(): Promise<UsuarioAtual> {
+  const usuario = await obterUsuarioAtual()
+  if (!usuario) redirect("/login")
+  if (!usuario.deveTrocarSenha) redirect("/dashboard")
+  return usuario
+}
+
 export const SEM_PERMISSAO = "Você não tem permissão para fazer isso."
+export const TROCA_PENDENTE = "Troque a senha provisória antes de continuar."
 
 /**
  * Barreira das SERVER ACTIONS. Sem usuário válido, redireciona a /login; sem a
- * permissão, devolve o erro no formato das actions (`{ ok: false, message }`).
+ * permissão ou com a senha provisória pendente, devolve o erro no formato das actions (`{ ok: false, message }`).
  * Sempre a primeira linha da action, fora de qualquer try:
  *
  *   const acesso = await exigirNaAction("vendas.criar")
@@ -100,6 +116,7 @@ export async function exigirNaAction(
 ): Promise<{ ok: true; usuario: UsuarioAtual } | { ok: false; message: string }> {
   const usuario = await obterUsuarioAtual()
   if (!usuario) redirect("/login")
+  if (usuario.deveTrocarSenha) return { ok: false, message: TROCA_PENDENTE }
   if (!pode(usuario.papel, permissao)) {
     return { ok: false, message: SEM_PERMISSAO }
   }

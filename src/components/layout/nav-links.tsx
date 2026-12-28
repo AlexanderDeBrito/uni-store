@@ -10,6 +10,7 @@ import {
   LayoutDashboard,
   ListChecks,
   Package,
+  Settings,
   ShoppingCart,
   Ticket,
   Users,
@@ -29,6 +30,7 @@ const ICONES: Record<IconeNav, LucideIcon> = {
   reservas: Ticket,
   setores: Building2,
   congregacoes: Users,
+  configuracoes: Settings,
 }
 
 /** Navegação da sidebar/menu — desenhada para fundo escuro (neutral-950). */

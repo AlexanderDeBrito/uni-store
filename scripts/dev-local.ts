@@ -1,0 +1,110 @@
+/**
+ * Sistema completo na máquina, sem tocar em banco nenhum de verdade:
+ *
+ *   npm run dev:local
+ *
+ * Sobe um Postgres descartável, aplica as migrations, cria dados fictícios e
+ * abre o Next em http://localhost:3210. Logins e senhas do momento ficam em
+ * .dev-local/credenciais.txt. Ctrl+C encerra tudo.
+ */
+import { spawn, type ChildProcess } from "node:child_process"
+import { randomBytes } from "node:crypto"
+import { mkdirSync, rmSync, writeFileSync } from "node:fs"
+import { createRequire } from "node:module"
+import path from "node:path"
+import { conferirAmbienteLocal } from "../prisma/travas-seed"
+import { RAIZ, aplicarMigrations } from "../tests/helpers/migrations"
+import { subirPostgres } from "./postgres-embutido"
+
+const PORTA = "3210"
+const PASTA = path.join(RAIZ, ".dev-local")
+const CREDENCIAIS = path.join(PASTA, "credenciais.txt")
+
+async function semear(): Promise<string> {
+  // Import tardio: o PrismaClient lê a DATABASE_URL ao ser carregado.
+  const { db } = await import("@/lib/db")
+  const { gerarHash, gerarSenhaProvisoria } = await import("@/lib/senha")
+  const fabricas = await import("../tests/helpers/fabricas")
+
+  const linhas: string[] = []
+  const criarLogin = async (
+    nome: string,
+    email: string,
+    papel: "ADMIN" | "OPERADOR"
+  ) => {
+    const senha = gerarSenhaProvisoria()
+    linhas.push(`${papel}\n  login: ${email}\n  senha: ${senha}\n`)
+    return db.usuario.create({
+      data: { nome, email, papel, senhaHash: await gerarHash(senha) },
+    })
+  }
+
+  const admin = await criarLogin("TESTE Administrador", "teste-admin", "ADMIN")
+  await criarLogin("TESTE Operador", "teste-operador", "OPERADOR")
+  await fabricas.criarCongregacao() // cria o setor junto
+  const produto = await fabricas.criarProduto({
+    usuarioId: admin.id,
+    variacoes: [
+      { cor: "Preta", tamanho: "M", quantidade: 10 },
+      { cor: "Branca", tamanho: "G", quantidade: 5 },
+    ],
+  })
+  await fabricas.criarEvento(produto.variacoes.map((v) => v.id))
+  await db.$disconnect()
+  return linhas.join("\n")
+}
+
+async function main() {
+  conferirAmbienteLocal(process.env)
+
+  let next: ChildProcess | undefined
+  let encerrando = false
+  console.log("Subindo o banco local…")
+  const postgres = await subirPostgres(path.join(PASTA, "pg"), "unistore_dev_local")
+
+  async function encerrar(codigo: number) {
+    if (encerrando) return
+    encerrando = true
+    rmSync(CREDENCIAIS, { force: true })
+    next?.kill()
+    await postgres.parar()
+    process.exitCode = codigo
+  }
+  process.on("SIGINT", () => void encerrar(0))
+  process.on("SIGTERM", () => void encerrar(0))
+
+  try {
+    // O que já está no ambiente vence o .env: vazio desliga o Supabase, para o
+    // upload nunca cair no armazenamento de verdade.
+    Object.assign(process.env, {
+      DATABASE_URL: postgres.url,
+      DIRECT_URL: postgres.url,
+      AUTH_SECRET: randomBytes(32).toString("base64url"),
+      AUTH_URL: `http://localhost:${PORTA}`,
+      SUPABASE_URL: "",
+      SUPABASE_SERVICE_ROLE_KEY: "",
+      STORAGE_DIR: path.join(PASTA, "arquivos"),
+    })
+    aplicarMigrations(postgres.url)
+    const credenciais = await semear()
+    mkdirSync(PASTA, { recursive: true })
+    writeFileSync(CREDENCIAIS, credenciais, { mode: 0o600 })
+    console.log(`Logins e senhas de teste: ${CREDENCIAIS}`)
+
+    const require = createRequire(path.join(RAIZ, "package.json"))
+    next = spawn(
+      process.execPath,
+      [require.resolve("next/dist/bin/next"), "dev", "--port", PORTA, "--hostname", "localhost"],
+      { cwd: RAIZ, stdio: "inherit", env: process.env }
+    )
+    next.on("exit", (codigo) => void encerrar(codigo ?? 0))
+  } catch (e) {
+    console.error(e instanceof Error ? e.message : e)
+    await encerrar(1)
+  }
+}
+
+main().catch((e) => {
+  console.error(e instanceof Error ? e.message : e)
+  process.exitCode = 1
+})

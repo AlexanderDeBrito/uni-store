@@ -15,6 +15,9 @@ const CABECALHOS_DE_SEGURANCA = [
 ];
 
 const nextConfig: NextConfig = {
+  // Em desenvolvimento o Next escreve no terminal os argumentos de cada server
+  // action, e entre eles passam senhas.
+  logging: { serverFunctions: false },
   async headers() {
     return [{ source: "/:path*", headers: CABECALHOS_DE_SEGURANCA }];
   },

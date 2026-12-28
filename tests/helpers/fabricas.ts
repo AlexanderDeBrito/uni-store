@@ -28,6 +28,7 @@ export async function criarUsuario({
   papel?: PapelUsuario
   ativo?: boolean
   versaoSessao?: number
+  deveTrocarSenha?: boolean
   senha?: string
 } = {}) {
   const n = proximo()

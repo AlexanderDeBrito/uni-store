@@ -65,11 +65,19 @@ Sistema de gestão de estoque, vendas e eventos para loja de vestuário jovem (U
 
    Acesse http://localhost:3000 e entre com `ADMIN_EMAIL` / `ADMIN_PASSWORD`.
 
+### Ambiente local descartável
+
+`npm run dev:local` sobe um PostgreSQL embutido, aplica as migrações, cria dados fictícios (prefixo `TESTE`) e abre o sistema em http://localhost:3210. Os logins e as senhas, sorteadas a cada execução, ficam em `.dev-local/credenciais.txt`. Ctrl+C encerra tudo, e a próxima execução começa do zero.
+
 ## Deploy (VPS — recomendado)
 
 Veja [`deploy/MIGRACAO_VPS.md`](deploy/MIGRACAO_VPS.md): app + PostgreSQL + HTTPS + backup diário via Docker Compose, sem a pausa do Supabase Free.
 
 Para criar um administrador, ou recuperar o acesso de um usuário: `npm run user:create -- <login> [Nome]` no servidor (o login pode ser e-mail ou um nome simples). A senha é pedida em seguida, sem aparecer; nunca vai na linha de comando.
+
+### Recuperar o acesso do administrador
+
+Quem esquece a senha pede a um administrador, que a redefine em **Configurações → Usuários e acessos**. Se nenhum administrador consegue entrar, não há recuperação pela tela, de propósito: rode o `user:create` acima no servidor com o login do administrador. Ele troca a senha, reativa o acesso e derruba as sessões abertas, mas não muda o papel de quem já existe — se o login for de um operador, use um login novo para criar outro administrador.
 
 ## Deploy (Vercel — legado)
 
@@ -87,6 +95,7 @@ Para criar um administrador, ou recuperar o acesso de um usuário: `npm run user
 | Comando | Descrição |
 |---|---|
 | `npm run dev` | servidor de desenvolvimento |
+| `npm run dev:local` | sistema com banco embutido e dados fictícios, na porta 3210 |
 | `npm run build` | build de produção |
 | `npm run db:migrate` | cria/aplica migrações (dev) |
 | `npm run db:seed` | admin + dados de demonstração |

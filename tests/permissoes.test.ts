@@ -54,8 +54,15 @@ describe("menu", () => {
     expect(hrefs("ADMIN")).toEqual(
       expect.arrayContaining(["/pedidos", "/setores", "/congregacoes"])
     )
-    expect(montarNavegacao("OPERADOR").map((g) => g.titulo)).not.toContain(
-      "Organização"
+    const titulos = montarNavegacao("OPERADOR").map((g) => g.titulo)
+    expect(titulos).not.toContain("Organização")
+    expect(titulos).not.toContain("Administração")
+    expect(montarNavegacao("ADMIN").at(-1)).toMatchObject({
+      titulo: "Administração",
+      itens: [{ href: "/configuracoes" }],
+    })
+    expect(hrefAtivo("/configuracoes/usuarios", hrefs("ADMIN"))).toBe(
+      "/configuracoes"
     )
   })
 

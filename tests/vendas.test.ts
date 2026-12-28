@@ -194,5 +194,4 @@ describe("sem sessão", () => {
 
 describe("próximas fases", () => {
   it.todo("idempotência: envio duplo da mesma venda registra uma só")
-  it.todo("último administrador não pode ser removido nem rebaixado")
 })

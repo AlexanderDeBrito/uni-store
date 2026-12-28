@@ -13,6 +13,7 @@ export type IconeNav =
   | "reservas"
   | "setores"
   | "congregacoes"
+  | "configuracoes"
 
 export type ItemNav = { href: string; label: string; icone: IconeNav }
 export type GrupoNav = { titulo: string | null; itens: ItemNav[] }
@@ -49,6 +50,12 @@ const GRUPOS: {
     itens: [
       { href: "/setores", label: "Setores", icone: "setores", permissao: "organizacao.ver" },
       { href: "/congregacoes", label: "Congregações", icone: "congregacoes", permissao: "organizacao.ver" },
+    ],
+  },
+  {
+    titulo: "Administração",
+    itens: [
+      { href: "/configuracoes", label: "Configurações", icone: "configuracoes", permissao: "usuarios.gerenciar" },
     ],
   },
 ]

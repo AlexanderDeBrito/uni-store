@@ -80,6 +80,9 @@ export default function NextAuth(config: NextAuthConfig) {
       if (!(await fazerLogin(dados.email, dados.senha))) throw new AuthError()
       redirect(dados.redirectTo)
     },
-    signOut: async () => semSessao(),
+    signOut: async ({ redirectTo }: { redirectTo: string }) => {
+      semSessao()
+      redirect(redirectTo)
+    },
   }
 }

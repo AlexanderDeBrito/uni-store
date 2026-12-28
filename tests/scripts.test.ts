@@ -5,7 +5,11 @@ import { PrismaClient } from "@prisma/client"
 import { describe, expect, it } from "vitest"
 import { db } from "@/lib/db"
 import { salvarAdministrador } from "../prisma/salvar-administrador"
-import { conferirReset, lerAdminDoAmbiente } from "../prisma/travas-seed"
+import {
+  conferirAmbienteLocal,
+  conferirReset,
+  lerAdminDoAmbiente,
+} from "../prisma/travas-seed"
 import { exigirBancoDeTeste } from "./helpers/ambiente"
 import { criarUsuario } from "./helpers/fabricas"
 import { RAIZ, aplicarMigrations } from "./helpers/migrations"
@@ -86,6 +90,20 @@ describe("travas do seed", () => {
       expect(() => conferirReset(["--confirmo-apagar-tudo"], env)).not.toThrow()
     }
   })
+})
+
+it("dev:local recusa terminal apontado para banco de fora", () => {
+  const local = "postgresql://u:s@localhost:5432/x"
+  const remoto = "postgresql://u:s@banco.example.test:5432/x"
+  expect(() => conferirAmbienteLocal({})).not.toThrow()
+  expect(() => conferirAmbienteLocal({ DATABASE_URL: local })).not.toThrow()
+  for (const env of [
+    { DATABASE_URL: remoto },
+    { DATABASE_URL: local, DIRECT_URL: remoto },
+    { DATABASE_URL: "xpto" },
+  ]) {
+    expect(() => conferirAmbienteLocal(env)).toThrow("dev:local recusado")
+  }
 })
 
 describe("migration usuarios_papeis", () => {

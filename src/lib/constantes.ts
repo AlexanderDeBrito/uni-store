@@ -46,3 +46,11 @@ export function pedidoAtrasado(pedido: {
   if (pedido.status === "RECEBIDO" || pedido.status === "CANCELADO") return false
   return pedido.dataPrevisaoEntrega < new Date()
 }
+
+/** Tamanho mínimo da senha escolhida pela pessoa. */
+export const SENHA_MINIMA = 10
+
+export const PAPEIS = {
+  ADMIN: "Administrador",
+  OPERADOR: "Operador",
+} as const

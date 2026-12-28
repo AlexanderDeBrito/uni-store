@@ -10,3 +10,14 @@ export function parseDataLocal(valor: string, fimDoDia = false): Date | null {
   const data = new Date(`${valor}${sufixo}`)
   return Number.isNaN(data.getTime()) ? null : data
 }
+
+const DATA_HORA = new Intl.DateTimeFormat("pt-BR", {
+  dateStyle: "short",
+  timeStyle: "short",
+  timeZone: "America/Sao_Paulo",
+})
+
+/** "28/12/2026, 14:30" no horário de Brasília, onde quer que o servidor rode. */
+export function formatarDataHora(data: Date): string {
+  return DATA_HORA.format(data)
+}

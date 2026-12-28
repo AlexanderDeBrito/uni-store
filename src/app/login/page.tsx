@@ -47,10 +47,15 @@ function TexturaStore() {
   )
 }
 
-export default async function LoginPage() {
+export default async function LoginPage({
+  searchParams,
+}: {
+  searchParams: Promise<{ aviso?: string }>
+}) {
   // Consulta o banco: confiar só no cookie faria quem foi revogado ficar
   // indo e voltando entre /login e /dashboard.
   if (await obterUsuarioAtual()) redirect("/dashboard")
+  const { aviso } = await searchParams
 
   return (
     <main className={`flex min-h-screen flex-col lg:flex-row ${inter.className}`}>
@@ -86,10 +91,22 @@ export default async function LoginPage() {
             Simplicidade &amp; Profundidade
           </p>
 
+          {aviso === "senha-alterada" && (
+            <p
+              role="status"
+              className="mt-8 -mb-4 text-center text-sm font-medium text-primary"
+            >
+              Senha alterada. Entre de novo.
+            </p>
+          )}
+
           <LoginForm />
 
-          <p className="mt-7 text-center text-xs tracking-[0.02em] text-[#5A5A5A]">
-            Acesso restrito ao administrador
+          <p className="mt-7 text-center text-xs tracking-[0.02em] text-[#8A8A8A]">
+            Esqueceu a senha? Peça a um administrador para redefinir.
+          </p>
+          <p className="mt-2 text-center text-xs tracking-[0.02em] text-[#5A5A5A]">
+            Acesso restrito à equipe
           </p>
         </div>
       </div>

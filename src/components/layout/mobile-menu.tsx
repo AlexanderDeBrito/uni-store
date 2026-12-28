@@ -2,6 +2,7 @@
 
 import { useState } from "react"
 import { Menu } from "lucide-react"
+import { MenuUsuario, type UsuarioDoMenu } from "@/app/(admin)/menu-usuario"
 import { Button } from "@/components/ui/button"
 import {
   Sheet,
@@ -16,9 +17,11 @@ import { NavLinks } from "./nav-links"
 
 export function MobileMenu({
   grupos,
+  usuario,
   alertaPedidos = 0,
 }: {
   grupos: GrupoNav[]
+  usuario: UsuarioDoMenu
   alertaPedidos?: number
 }) {
   const [open, setOpen] = useState(false)
@@ -52,6 +55,9 @@ export function MobileMenu({
           onNavigate={() => setOpen(false)}
           alertaPedidos={alertaPedidos}
         />
+        <div className="mt-auto border-t border-white/10 pt-4">
+          <MenuUsuario {...usuario} onNavigate={() => setOpen(false)} />
+        </div>
       </SheetContent>
     </Sheet>
   )

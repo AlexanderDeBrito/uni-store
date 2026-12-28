@@ -19,16 +19,36 @@ export function lerAdminDoAmbiente(env: Ambiente): {
   return { email, senha }
 }
 
+/** Endereço do banco na URL; "desconhecido" quando ausente ou inválida. */
+function hostDoBanco(url: string | undefined): string {
+  try {
+    return new URL(url ?? "").hostname
+  } catch {
+    return "desconhecido"
+  }
+}
+
+/**
+ * Trava do `npm run dev:local`: lança se o terminal estiver apontando para um
+ * banco de fora. O script nem usaria esse banco, mas é sinal de janela errada.
+ */
+export function conferirAmbienteLocal(env: Ambiente): void {
+  for (const nome of ["DATABASE_URL", "DIRECT_URL"]) {
+    if (!env[nome]) continue
+    const host = hostDoBanco(env[nome])
+    if (!HOSTS_LOCAIS.has(host)) {
+      throw new Error(
+        `dev:local recusado: ${nome} aponta para "${host}", que não é local. Nada foi iniciado.`
+      )
+    }
+  }
+}
+
 /** Lança se `--reset` puder atingir um banco que não é de desenvolvimento. */
 export function conferirReset(args: string[], env: Ambiente): void {
   if (args.includes(CONFIRMACAO)) return
 
-  let host = "desconhecido"
-  try {
-    host = new URL(env.DATABASE_URL ?? "").hostname
-  } catch {
-    // URL ausente ou inválida: tratada como não local.
-  }
+  const host = hostDoBanco(env.DATABASE_URL)
   const motivo =
     env.NODE_ENV === "production"
       ? "NODE_ENV=production"
