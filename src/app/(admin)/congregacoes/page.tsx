@@ -1,6 +1,6 @@
 import { Plus, Users } from "lucide-react"
 import { db } from "@/lib/db"
-import { requireAuth } from "@/lib/auth"
+import { exigir } from "@/lib/auth"
 import { Button } from "@/components/ui/button"
 import { PageHeader } from "@/components/layout/page-header"
 import { CongregacaoDialog } from "./congregacao-dialog"
@@ -13,7 +13,7 @@ export default async function CongregacoesPage({
 }: {
   searchParams: Promise<{ setor?: string }>
 }) {
-  await requireAuth()
+  await exigir("organizacao.ver")
   const { setor: setorId } = await searchParams
 
   const [setores, congregacoes] = await Promise.all([

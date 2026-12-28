@@ -13,7 +13,13 @@ import {
 import { cancelarReserva, marcarInadimplente } from "@/server/reservas"
 
 /** Ações secundárias da reserva: inadimplência e cancelamento. */
-export function AcoesReserva({ reservaId }: { reservaId: string }) {
+export function AcoesReserva({
+  reservaId,
+  podeCancelar,
+}: {
+  reservaId: string
+  podeCancelar: boolean
+}) {
   const [pending, startTransition] = useTransition()
   const [open, setOpen] = useState(false)
 
@@ -49,13 +55,15 @@ export function AcoesReserva({ reservaId }: { reservaId: string }) {
           <UserX className="size-4" />
           Não veio buscar (inadimplente)
         </DropdownMenuItem>
-        <DropdownMenuItem
-          onClick={() => executar(cancelarReserva)}
-          className="text-destructive"
-        >
-          <X className="size-4" />
-          Cancelar reserva
-        </DropdownMenuItem>
+        {podeCancelar && (
+          <DropdownMenuItem
+            onClick={() => executar(cancelarReserva)}
+            className="text-destructive"
+          >
+            <X className="size-4" />
+            Cancelar reserva
+          </DropdownMenuItem>
+        )}
       </DropdownMenuContent>
     </DropdownMenu>
   )

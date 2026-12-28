@@ -1,3 +1,5 @@
+import type { PapelUsuario } from "@prisma/client"
+import { hash } from "bcryptjs"
 import { db } from "@/lib/db"
 
 // Todos os dados são fictícios e levam o prefixo TESTE.
@@ -18,13 +20,23 @@ export function gerarCpf(numero = proximo()): string {
   return base + dv1 + digito(base + dv1)
 }
 
-export async function criarUsuario() {
+/** Sem `senha`, o usuário existe mas não consegue fazer login. */
+export async function criarUsuario({
+  senha,
+  ...dados
+}: {
+  papel?: PapelUsuario
+  ativo?: boolean
+  versaoSessao?: number
+  senha?: string
+} = {}) {
   const n = proximo()
   return db.usuario.create({
     data: {
+      ...dados,
       nome: `TESTE Usuário ${n}`,
       email: `teste-usuario-${n}@example.test`,
-      senhaHash: "TESTE-hash-que-nao-autentica",
+      senhaHash: senha ? await hash(senha, 4) : "TESTE-hash-que-nao-autentica",
     },
   })
 }
@@ -104,13 +116,15 @@ export async function criarProduto(opcoes: {
   })
 }
 
-export async function criarEvento() {
+/** `variacaoIds`: peças liberadas no link público do evento. */
+export async function criarEvento(variacaoIds: string[] = []) {
   const n = proximo()
   return db.evento.create({
     data: {
       nome: `TESTE Evento ${n}`,
       slug: `teste-evento-${n}`,
       dataInicio: new Date("2030-01-15T12:00:00Z"),
+      produtos: { create: variacaoIds.map((variacaoId) => ({ variacaoId })) },
     },
   })
 }

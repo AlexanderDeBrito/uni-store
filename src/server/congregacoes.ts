@@ -4,7 +4,7 @@ import { revalidatePath } from "next/cache"
 import { z } from "zod"
 import { Prisma } from "@prisma/client"
 import { db } from "@/lib/db"
-import { requireAuth } from "@/lib/auth"
+import { exigirNaAction } from "@/lib/auth"
 import type { ActionState } from "./action-state"
 
 const congregacaoSchema = z.object({
@@ -20,7 +20,8 @@ export async function salvarCongregacao(
   _prev: ActionState,
   formData: FormData
 ): Promise<ActionState> {
-  await requireAuth()
+  const acesso = await exigirNaAction("organizacao.gerenciar")
+  if (!acesso.ok) return acesso
 
   const parsed = congregacaoSchema.safeParse({
     id: (formData.get("id") as string) || undefined,

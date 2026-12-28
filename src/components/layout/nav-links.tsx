@@ -13,51 +13,39 @@ import {
   ShoppingCart,
   Ticket,
   Users,
+  type LucideIcon,
 } from "lucide-react"
+import { hrefAtivo, type GrupoNav, type IconeNav } from "@/lib/navegacao"
 import { cn } from "@/lib/utils"
 
-const grupos = [
-  {
-    titulo: null,
-    itens: [
-      { href: "/dashboard", label: "Dashboard", icon: LayoutDashboard },
-      { href: "/vendas", label: "Vendas", icon: ShoppingCart },
-    ],
-  },
-  {
-    titulo: "Catálogo",
-    itens: [
-      { href: "/produtos", label: "Produtos", icon: Package },
-      { href: "/estoque", label: "Estoque", icon: Boxes },
-      { href: "/pedidos", label: "Pedidos de produção", icon: ClipboardList },
-    ],
-  },
-  {
-    titulo: "Eventos",
-    itens: [
-      { href: "/eventos", label: "Eventos", icon: CalendarDays },
-      { href: "/solicitacoes", label: "Solicitações", icon: ListChecks },
-      { href: "/reservas", label: "Reservas", icon: Ticket },
-    ],
-  },
-  {
-    titulo: "Organização",
-    itens: [
-      { href: "/setores", label: "Setores", icon: Building2 },
-      { href: "/congregacoes", label: "Congregações", icon: Users },
-    ],
-  },
-]
+const ICONES: Record<IconeNav, LucideIcon> = {
+  dashboard: LayoutDashboard,
+  vendas: ShoppingCart,
+  produtos: Package,
+  estoque: Boxes,
+  pedidos: ClipboardList,
+  eventos: CalendarDays,
+  solicitacoes: ListChecks,
+  reservas: Ticket,
+  setores: Building2,
+  congregacoes: Users,
+}
 
 /** Navegação da sidebar/menu — desenhada para fundo escuro (neutral-950). */
 export function NavLinks({
+  grupos,
   onNavigate,
   alertaPedidos = 0,
 }: {
+  /** Já filtrados pelo papel, no servidor (ver montarNavegacao). */
+  grupos: GrupoNav[]
   onNavigate?: () => void
   alertaPedidos?: number
 }) {
-  const pathname = usePathname()
+  const aceso = hrefAtivo(
+    usePathname(),
+    grupos.flatMap((g) => g.itens.map((i) => i.href))
+  )
 
   return (
     <nav className="space-y-5">
@@ -68,8 +56,9 @@ export function NavLinks({
               {grupo.titulo}
             </p>
           )}
-          {grupo.itens.map(({ href, label, icon: Icon }) => {
-            const ativo = pathname === href || pathname.startsWith(href + "/")
+          {grupo.itens.map(({ href, label, icone }) => {
+            const Icon = ICONES[icone]
+            const ativo = href === aceso
             const mostrarAlerta = href === "/pedidos" && alertaPedidos > 0
             return (
               <Link

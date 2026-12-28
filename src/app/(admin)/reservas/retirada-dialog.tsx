@@ -33,12 +33,15 @@ export function RetiradaDialog({
   codigo,
   nome,
   itens,
+  podeAjustar,
   trigger,
 }: {
   reservaId: string
   codigo: string
   nome: string
   itens: ItemRetirada[]
+  /** Mudar as quantidades reservadas é editar a reserva: só para quem pode. */
+  podeAjustar: boolean
   trigger: React.ReactElement
 }) {
   const [open, setOpen] = useState(false)
@@ -141,8 +144,10 @@ export function RetiradaDialog({
             <Check className="size-5" /> Retirada {codigo}
           </DialogTitle>
           <DialogDescription>
-            {nome} — ajuste as quantidades se ele levar menos peças e registre
-            como pagou. O estoque baixa e a venda é registrada.
+            {nome} —{" "}
+            {podeAjustar &&
+              "ajuste as quantidades se ele levar menos peças e "}
+            registre como pagou. O estoque baixa e a venda é registrada.
           </DialogDescription>
         </DialogHeader>
 
@@ -170,27 +175,31 @@ export function RetiradaDialog({
                   </p>
                 </div>
                 <div className="flex items-center gap-1">
-                  <Button
-                    type="button"
-                    variant="outline"
-                    size="icon-sm"
-                    aria-label="Diminuir"
-                    onClick={() => ajustar(item.id, -1)}
-                  >
-                    <Minus className="size-3.5" />
-                  </Button>
+                  {podeAjustar && (
+                    <Button
+                      type="button"
+                      variant="outline"
+                      size="icon-sm"
+                      aria-label="Diminuir"
+                      onClick={() => ajustar(item.id, -1)}
+                    >
+                      <Minus className="size-3.5" />
+                    </Button>
+                  )}
                   <span className="w-8 text-center text-sm font-semibold">
                     {qtd}
                   </span>
-                  <Button
-                    type="button"
-                    variant="outline"
-                    size="icon-sm"
-                    aria-label="Aumentar"
-                    onClick={() => ajustar(item.id, 1)}
-                  >
-                    <Plus className="size-3.5" />
-                  </Button>
+                  {podeAjustar && (
+                    <Button
+                      type="button"
+                      variant="outline"
+                      size="icon-sm"
+                      aria-label="Aumentar"
+                      onClick={() => ajustar(item.id, 1)}
+                    >
+                      <Plus className="size-3.5" />
+                    </Button>
+                  )}
                 </div>
                 <span className="w-20 shrink-0 text-right text-sm font-semibold">
                   {formatarBRL(item.precoUnitario * qtd)}

@@ -11,15 +11,60 @@ datasource db {
   directUrl = env("DIRECT_URL") // conexão direta (porta 5432) para migrações
 }
 
-model Usuario {
-  id        String   @id @default(cuid())
-  nome      String
-  email     String   @unique
-  senhaHash String
-  criadoEm  DateTime @default(now())
+enum PapelUsuario {
+  ADMIN // tudo
+  OPERADOR // vendedor; ver src/lib/permissoes.ts
+}
 
-  movimentacoes MovimentacaoEstoque[]
-  vendas        Venda[]
+model Usuario {
+  id              String       @id @default(cuid())
+  nome            String
+  email           String       @unique // identificador de login: e-mail ou nome simples
+  senhaHash       String
+  papel           PapelUsuario @default(OPERADOR)
+  ativo           Boolean      @default(true)
+  ultimoAcesso    DateTime?
+  versaoSessao    Int          @default(0) // incrementar derruba as sessões abertas
+  deveTrocarSenha Boolean      @default(false)
+  criadoEm        DateTime     @default(now())
+  atualizadoEm    DateTime     @default(now()) @updatedAt
+
+  movimentacoes      MovimentacaoEstoque[]
+  vendas             Venda[]
+  auditoriasFeitas   AuditoriaAcesso[]     @relation("AuditoriaAutor")
+  auditoriasSofridas AuditoriaAcesso[]     @relation("AuditoriaAlvo")
+}
+
+enum AcaoAuditoria {
+  USUARIO_CRIADO
+  USUARIO_EDITADO
+  PAPEL_ALTERADO
+  ACESSO_REVOGADO
+  ACESSO_REATIVADO
+  SENHA_REDEFINIDA // por outra pessoa ou pelo script do servidor
+  SENHA_ALTERADA // pelo próprio usuário
+}
+
+/// Quem mexeu no acesso de quem.
+model AuditoriaAcesso {
+  id       String        @id @default(cuid())
+  acao     AcaoAuditoria
+  autorId  String? // nulo = script rodado no servidor
+  autor    Usuario?      @relation("AuditoriaAutor", fields: [autorId], references: [id], onDelete: Restrict)
+  alvoId   String
+  alvo     Usuario       @relation("AuditoriaAlvo", fields: [alvoId], references: [id])
+  detalhe  Json?
+  criadoEm DateTime      @default(now())
+
+  @@index([alvoId, criadoEm])
+}
+
+/// Contador de tentativas (login, envios públicos). Ver src/lib/limite-tentativas.ts.
+model LimiteTentativa {
+  chave        String    @id
+  contagem     Int
+  janelaInicio DateTime
+  bloqueadoAte DateTime?
 }
 
 model Setor {

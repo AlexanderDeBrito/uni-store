@@ -4,10 +4,15 @@ import { revalidatePath } from "next/cache"
 import { z } from "zod"
 import type { StatusSolicitacao } from "@prisma/client"
 import { db } from "@/lib/db"
-import { requireAuth } from "@/lib/auth"
+import { exigirNaAction } from "@/lib/auth"
 import { parseBRL } from "@/lib/money"
 import { parseDataLocal } from "@/lib/data"
 import { consolidarParaProducao } from "@/lib/producao"
+import {
+  MUITOS_ENVIOS,
+  mensagemPublica,
+  podeEnviar,
+} from "@/lib/envio-publico"
 import { descreverItem, liberarEstoque, segurarEstoque } from "@/lib/estoque-preso"
 import { custoUnitarioVariacao } from "./custo"
 import type { ActionState } from "./action-state"
@@ -98,6 +103,10 @@ export async function criarSolicitacao(
     }
   }
 
+  if (!(await podeEnviar(evento.id))) {
+    return { ok: false, message: MUITOS_ENVIOS }
+  }
+
   try {
     const codigo = await db.$transaction(async (tx) => {
       const total = await tx.solicitacao.count()
@@ -135,7 +144,7 @@ export async function criarSolicitacao(
     revalidatePath("/estoque")
     return { ok: true, message: "Solicitação enviada!", codigo }
   } catch (e) {
-    return { ok: false, message: (e as Error).message }
+    return { ok: false, message: mensagemPublica(e, "criarSolicitacao") }
   }
 }
 
@@ -160,7 +169,8 @@ export async function definirStatusSolicitacao(
   solicitacaoId: string,
   status: StatusSolicitacao
 ): Promise<ActionState> {
-  await requireAuth()
+  const acesso = await exigirNaAction("solicitacoes.gerenciar")
+  if (!acesso.ok) return acesso
 
   if (!STATUS_VALIDOS.includes(status)) {
     return { ok: false, message: "Status inválido." }
@@ -203,7 +213,8 @@ export async function definirStatusSolicitacao(
 export async function excluirSolicitacao(
   solicitacaoId: string
 ): Promise<ActionState> {
-  await requireAuth()
+  const acesso = await exigirNaAction("solicitacoes.gerenciar")
+  if (!acesso.ok) return acesso
 
   try {
     await db.$transaction(async (tx) => {
@@ -255,7 +266,8 @@ export async function gerarPedidoDeSolicitacoes(
   _prev: ActionState,
   formData: FormData
 ): Promise<ActionState> {
-  await requireAuth()
+  const acesso = await exigirNaAction("solicitacoes.gerenciar")
+  if (!acesso.ok) return acesso
 
   const vendaStr = ((formData.get("precoVendaSugerido") as string) ?? "").trim()
   const parsed = gerarPedidoSchema.safeParse({
@@ -352,51 +364,6 @@ export async function gerarPedidoDeSolicitacoes(
   }
 }
 
-/**
- * Solta o estoque preso por solicitações abertas de eventos que já passaram.
- *
- * Sem isto um líder que pede e some deixaria a peça presa para sempre: ninguém
- * mais consegue solicitá-la e ela também nunca é entregue. Roda ao abrir a
- * lista de solicitações, como a reserva já faz.
- *
- * `EM_PRODUCAO` fica de fora de propósito — já existe peça encomendada por
- * causa dela, e cancelar sozinho descasaria a solicitação do pedido.
- */
-export async function liberarSolicitacoesVencidas(): Promise<number> {
-  // Compara com o início de hoje: um evento que acontece hoje ainda não venceu.
-  const inicioDeHoje = new Date()
-  inicioDeHoje.setHours(0, 0, 0, 0)
-
-  const vencidas = await db.solicitacao.findMany({
-    where: {
-      status: "ABERTA",
-      evento: {
-        OR: [
-          { dataFim: { lt: inicioDeHoje } },
-          { dataFim: null, dataInicio: { lt: inicioDeHoje } },
-        ],
-      },
-    },
-    include: { itens: true },
-  })
-  if (vencidas.length === 0) return 0
-
-  await db.$transaction(async (tx) => {
-    for (const s of vencidas) {
-      for (const item of s.itens) {
-        await liberarEstoque(tx, item.variacaoId, item.quantidade)
-      }
-      await tx.solicitacao.update({
-        where: { id: s.id },
-        data: { status: "CANCELADA" },
-      })
-    }
-  })
-
-  revalidatePath("/estoque")
-  return vencidas.length
-}
-
 const entregaSchema = z.object({
   itens: z
     .array(
@@ -433,7 +400,8 @@ export async function atenderSolicitacaoComVenda(
   itens: { itemId: string; quantidade: number }[],
   pagamentos: { forma: "CARTAO" | "PIX" | "DINHEIRO"; valor: number }[]
 ): Promise<ActionState> {
-  const session = await requireAuth()
+  const acesso = await exigirNaAction("solicitacoes.entregar")
+  if (!acesso.ok) return acesso
 
   const parsed = entregaSchema.safeParse({ itens, pagamentos })
   if (!parsed.success) {
@@ -494,7 +462,7 @@ export async function atenderSolicitacaoComVenda(
           formaPagamento: predominante.forma,
           total,
           observacoes: `Entrega da solicitação ${solicitacao.codigo}`,
-          usuarioId: session.user.id,
+          usuarioId: acesso.usuario.id,
         },
       })
 
@@ -533,7 +501,7 @@ export async function atenderSolicitacaoComVenda(
             quantidade: qtd,
             vendaId: venda.id,
             observacao: `Entrega da solicitação ${solicitacao.codigo}`,
-            usuarioId: session.user.id,
+            usuarioId: acesso.usuario.id,
           },
         })
 

@@ -1,7 +1,7 @@
 "use server"
 
 import { db } from "@/lib/db"
-import { requireAuth } from "@/lib/auth"
+import { exigirNaAction } from "@/lib/auth"
 import { limparCpf, validarCpf } from "@/lib/cpf"
 
 export type ClienteRecorrente = {
@@ -15,7 +15,8 @@ export type ClienteRecorrente = {
 export async function buscarClientePorCpf(
   cpf: string
 ): Promise<ClienteRecorrente | null> {
-  await requireAuth()
+  const acesso = await exigirNaAction("vendas.criar")
+  if (!acesso.ok) return null
 
   const digitos = limparCpf(cpf)
   if (!validarCpf(digitos)) return null

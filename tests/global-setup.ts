@@ -1,4 +1,3 @@
-import { execFileSync } from "node:child_process"
 import {
   existsSync,
   mkdirSync,
@@ -7,12 +6,12 @@ import {
   rmSync,
   statSync,
 } from "node:fs"
-import { createRequire } from "node:module"
 import { createServer, type AddressInfo } from "node:net"
 import path from "node:path"
 import EmbeddedPostgres from "embedded-postgres"
 import type { TestProject } from "vitest/node"
 import { exigirBancoDeTeste } from "./helpers/ambiente"
+import { RAIZ, aplicarMigrations } from "./helpers/migrations"
 
 declare module "vitest" {
   export interface ProvidedContext {
@@ -20,7 +19,6 @@ declare module "vitest" {
   }
 }
 
-const RAIZ = path.resolve(import.meta.dirname, "..")
 const PASTA_PG = path.join(RAIZ, ".pgtest")
 const UMA_HORA = 60 * 60 * 1000
 
@@ -101,20 +99,6 @@ async function subirPostgres() {
   return {
     url: `postgresql://teste:teste@127.0.0.1:${porta}/unistore_test`,
     parar,
-  }
-}
-
-function aplicarMigrations(url: string) {
-  const prisma = createRequire(import.meta.url).resolve("prisma/build/index.js")
-  try {
-    execFileSync(process.execPath, [prisma, "migrate", "deploy"], {
-      cwd: RAIZ,
-      env: { ...process.env, DATABASE_URL: url, DIRECT_URL: url },
-      stdio: "pipe",
-    })
-  } catch (e) {
-    const { stdout, stderr } = e as { stdout?: Buffer; stderr?: Buffer }
-    throw new Error(`prisma migrate deploy falhou.\n${stdout ?? ""}${stderr ?? ""}`)
   }
 }
 

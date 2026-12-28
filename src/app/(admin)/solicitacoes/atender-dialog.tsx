@@ -44,6 +44,7 @@ export function AtenderDialog({
   liderNome,
   congregacao,
   itens,
+  podeEncerrarSemVenda,
 }: {
   aberto: boolean
   aoFechar: () => void
@@ -52,6 +53,7 @@ export function AtenderDialog({
   liderNome: string
   congregacao: string
   itens: ItemEntrega[]
+  podeEncerrarSemVenda: boolean
 }) {
   const [passo, setPasso] = useState<"pergunta" | "venda">("pergunta")
   const [pending, startTransition] = useTransition()
@@ -183,24 +185,26 @@ export function AtenderDialog({
                   Abre o painel de pagamento e baixa o estoque
                 </span>
               </Button>
-              <Button
-                variant="outline"
-                className="h-auto flex-col items-start gap-1 py-3 text-left"
-                onClick={encerrarSemVenda}
-                disabled={pending}
-              >
-                <span className="flex items-center gap-2 font-semibold">
-                  {pending ? (
-                    <Loader2 className="size-4 animate-spin" />
-                  ) : (
-                    <X className="size-4" />
-                  )}
-                  Não, apenas encerrar
-                </span>
-                <span className="text-xs font-normal text-texto-tenue">
-                  Fecha a solicitação sem mexer no estoque
-                </span>
-              </Button>
+              {podeEncerrarSemVenda && (
+                <Button
+                  variant="outline"
+                  className="h-auto flex-col items-start gap-1 py-3 text-left"
+                  onClick={encerrarSemVenda}
+                  disabled={pending}
+                >
+                  <span className="flex items-center gap-2 font-semibold">
+                    {pending ? (
+                      <Loader2 className="size-4 animate-spin" />
+                    ) : (
+                      <X className="size-4" />
+                    )}
+                    Não, apenas encerrar
+                  </span>
+                  <span className="text-xs font-normal text-texto-tenue">
+                    Fecha a solicitação sem mexer no estoque
+                  </span>
+                </Button>
+              )}
             </div>
 
             <div className="flex justify-end">

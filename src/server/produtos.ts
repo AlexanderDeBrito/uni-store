@@ -5,10 +5,10 @@ import { z } from "zod"
 import { Prisma } from "@prisma/client"
 import type { CategoriaProduto } from "@prisma/client"
 import { db } from "@/lib/db"
-import { requireAuth } from "@/lib/auth"
+import { exigirNaAction } from "@/lib/auth"
 import { parseBRL } from "@/lib/money"
 import { urlDoBucket } from "@/lib/storage"
-import { categoria as infoCategoria, porcoesDeLitros } from "@/lib/produto"
+import { categoria as infoCategoria } from "@/lib/produto"
 import type { ActionState } from "./action-state"
 
 const variacaoSchema = z.object({
@@ -98,7 +98,8 @@ export async function criarProduto(
   _prev: ActionState,
   formData: FormData
 ): Promise<ActionState> {
-  const session = await requireAuth()
+  const acesso = await exigirNaAction("produtos.gerenciar")
+  if (!acesso.ok) return acesso
 
   const parsed = lerFormulario(formData)
   if (!parsed.success) {
@@ -158,7 +159,7 @@ export async function criarProduto(
               quantidade: v.quantidade,
               custoUnitario: dados.custoReferencia,
               observacao: "Quantidade inicial do cadastro",
-              usuarioId: session.user.id,
+              usuarioId: acesso.usuario.id,
             },
           })
         }
@@ -191,7 +192,8 @@ export async function atualizarProduto(
   _prev: ActionState,
   formData: FormData
 ): Promise<ActionState> {
-  await requireAuth()
+  const acesso = await exigirNaAction("produtos.gerenciar")
+  if (!acesso.ok) return acesso
 
   const preco = parseBRL((formData.get("precoVenda") as string) ?? "")
   const custoStr = ((formData.get("custoReferencia") as string) ?? "").trim()
@@ -250,7 +252,8 @@ export async function adicionarVariacao(
   _prev: ActionState,
   formData: FormData
 ): Promise<ActionState> {
-  const session = await requireAuth()
+  const acesso = await exigirNaAction("produtos.gerenciar")
+  if (!acesso.ok) return acesso
 
   const parsed = novaVariacaoSchema.safeParse({
     produtoId: formData.get("produtoId"),
@@ -280,7 +283,7 @@ export async function adicionarVariacao(
             quantidade,
             custoUnitario: produto.custoReferencia,
             observacao: "Quantidade inicial da variação",
-            usuarioId: session.user.id,
+            usuarioId: acesso.usuario.id,
           },
         })
       }
@@ -297,16 +300,9 @@ export async function adicionarVariacao(
   return { ok: true, message: "Variação adicionada." }
 }
 
-/** Converte litros em porções para o formulário de alimentos. */
-export async function calcularPorcoes(
-  litros: number,
-  mlPorPorcao: number
-): Promise<number> {
-  return porcoesDeLitros(litros, mlPorPorcao)
-}
-
 export async function excluirProduto(id: string): Promise<ActionState> {
-  await requireAuth()
+  const acesso = await exigirNaAction("produtos.gerenciar")
+  if (!acesso.ok) return acesso
 
   const produto = await db.produto.findUnique({
     where: { id },

@@ -10,10 +10,17 @@ import {
   SheetTitle,
   SheetTrigger,
 } from "@/components/ui/sheet"
+import type { GrupoNav } from "@/lib/navegacao"
 import { Marca } from "./marca"
 import { NavLinks } from "./nav-links"
 
-export function MobileMenu({ alertaPedidos = 0 }: { alertaPedidos?: number }) {
+export function MobileMenu({
+  grupos,
+  alertaPedidos = 0,
+}: {
+  grupos: GrupoNav[]
+  alertaPedidos?: number
+}) {
   const [open, setOpen] = useState(false)
 
   return (
@@ -41,6 +48,7 @@ export function MobileMenu({ alertaPedidos = 0 }: { alertaPedidos?: number }) {
           </SheetTitle>
         </SheetHeader>
         <NavLinks
+          grupos={grupos}
           onNavigate={() => setOpen(false)}
           alertaPedidos={alertaPedidos}
         />

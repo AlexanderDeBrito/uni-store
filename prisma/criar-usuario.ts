@@ -1,50 +1,92 @@
 /**
- * Cria um usuário de acesso ao painel — ou troca a senha, se ele já existir.
+ * Cria um administrador ou recupera o acesso de quem já existe (troca a senha,
+ * reativa e derruba as sessões abertas). Roda no servidor.
  *
- *   npm run user:create -- <login> <senha> [nome]
+ *   npm run user:create -- <login> [nome]
  *
- * <login> pode ser um e-mail ou um nome de usuário simples (ex.: brito).
- * Exemplo: npm run user:create -- brito 'SenhaForte!2026' Brito
+ * A senha é pedida no terminal, sem aparecer, ou lida de um pipe. Nunca vai por
+ * argumento: ficaria no histórico do shell e na lista de processos.
+ *
+ * <login> pode ser um e-mail ou um nome de usuário simples.
  */
 import { PrismaClient } from "@prisma/client"
-import { hash } from "bcryptjs"
+import { salvarAdministrador } from "./salvar-administrador"
 
-const db = new PrismaClient()
+const USO = 'Uso: npm run user:create -- <login> ["Nome Completo"]'
+
+/** Lê uma linha do terminal sem mostrar o que é digitado. */
+function perguntarSemEco(pergunta: string): Promise<string> {
+  const { stdin, stdout } = process
+  stdout.write(pergunta)
+  stdin.setRawMode(true)
+  stdin.setEncoding("utf8")
+  stdin.resume()
+
+  return new Promise((resolve, reject) => {
+    let texto = ""
+    const terminar = (concluir: () => void) => {
+      stdin.off("data", aoDigitar)
+      stdin.setRawMode(false)
+      stdin.pause()
+      stdout.write("\n")
+      concluir()
+    }
+    function aoDigitar(bloco: string) {
+      for (const tecla of bloco) {
+        if (tecla === "\r" || tecla === "\n") {
+          return terminar(() => resolve(texto))
+        }
+        if (tecla === "\u0003" || tecla === "\u0004") {
+          return terminar(() => reject(new Error("Cancelado.")))
+        }
+        if (tecla === "\u007f" || tecla === "\b") texto = texto.slice(0, -1)
+        else if (tecla >= " ") texto += tecla
+      }
+    }
+    stdin.on("data", aoDigitar)
+  })
+}
+
+async function lerSenha(): Promise<string> {
+  if (process.stdin.isTTY) {
+    const senha = await perguntarSemEco("Senha (não aparece ao digitar): ")
+    if ((await perguntarSemEco("Repita a senha: ")) !== senha) {
+      throw new Error("As senhas não conferem.")
+    }
+    return senha
+  }
+  const blocos: Buffer[] = []
+  for await (const bloco of process.stdin) blocos.push(Buffer.from(bloco))
+  return Buffer.concat(blocos).toString("utf8").split(/\r?\n/)[0]
+}
 
 async function main() {
-  const [loginBruto, senha, nomeArg] = process.argv.slice(2)
-  if (!loginBruto || !senha) {
-    console.error("Uso: npm run user:create -- <login> <senha> [nome]")
-    process.exit(1)
+  const [login, nome, ...sobra] = process.argv.slice(2)
+  if (!login?.trim() || sobra.length > 0) {
+    throw new Error(
+      `${USO}\nA senha não vai mais por argumento: ela é pedida em seguida.`
+    )
   }
 
-  const login = loginBruto.trim().toLowerCase()
-  const nome = nomeArg?.trim() || loginBruto.trim()
-  if (senha.length < 8) {
-    console.error("A senha precisa ter pelo menos 8 caracteres.")
-    process.exit(1)
-  }
-
-  const senhaHash = await hash(senha, 10)
-  const existente = await db.usuario.findFirst({
-    where: { email: { equals: login, mode: "insensitive" } },
-  })
-
-  if (existente) {
-    await db.usuario.update({
-      where: { id: existente.id },
-      data: { senhaHash, nome },
+  const senha = await lerSenha()
+  const db = new PrismaClient()
+  try {
+    const { criado, login: salvo, papel } = await salvarAdministrador(db, {
+      login,
+      nome,
+      senha,
     })
-    console.log(`Senha atualizada para o usuário "${existente.email}".`)
-  } else {
-    await db.usuario.create({ data: { nome, email: login, senhaHash } })
-    console.log(`Usuário "${login}" criado.`)
+    console.log(
+      criado
+        ? `Administrador "${salvo}" criado.`
+        : `Senha trocada e acesso reativado para "${salvo}" (papel: ${papel}).`
+    )
+  } finally {
+    await db.$disconnect()
   }
 }
 
-main()
-  .catch((e) => {
-    console.error(e)
-    process.exit(1)
-  })
-  .finally(() => db.$disconnect())
+main().catch((e) => {
+  console.error(e instanceof Error ? e.message : e)
+  process.exit(1)
+})

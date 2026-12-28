@@ -3,7 +3,7 @@
 import { revalidatePath } from "next/cache"
 import { z } from "zod"
 import { db } from "@/lib/db"
-import { requireAuth } from "@/lib/auth"
+import { exigirNaAction } from "@/lib/auth"
 import { urlDoBucket } from "@/lib/storage"
 import { parseBRL } from "@/lib/money"
 import { parseDataLocal } from "@/lib/data"
@@ -35,7 +35,8 @@ export async function criarPedido(
   _prev: ActionState,
   formData: FormData
 ): Promise<ActionState> {
-  await requireAuth()
+  const acesso = await exigirNaAction("producao.gerenciar")
+  if (!acesso.ok) return acesso
 
   let itens: unknown
   try {
@@ -111,7 +112,8 @@ export async function confirmarRecebimento(
   pedidoId: string,
   recebimentos: { itemId: string; quantidadeRecebida: number }[]
 ): Promise<ActionState> {
-  const session = await requireAuth()
+  const acesso = await exigirNaAction("producao.gerenciar")
+  if (!acesso.ok) return acesso
 
   const parsed = recebimentoSchema.safeParse(recebimentos)
   if (!parsed.success) {
@@ -191,7 +193,7 @@ export async function confirmarRecebimento(
             custoUnitario: pedido.precoPorPeca,
             pedidoId: pedido.id,
             observacao: `Recebimento do pedido ${pedido.identificacao}`,
-            usuarioId: session.user.id,
+            usuarioId: acesso.usuario.id,
           },
         })
         await tx.pedidoProducaoItem.update({
@@ -235,7 +237,8 @@ export async function confirmarRecebimento(
 }
 
 export async function cancelarPedido(pedidoId: string): Promise<ActionState> {
-  await requireAuth()
+  const acesso = await exigirNaAction("producao.gerenciar")
+  if (!acesso.ok) return acesso
 
   const pedido = await db.pedidoProducao.findUnique({
     where: { id: pedidoId },

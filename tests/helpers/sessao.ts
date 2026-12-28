@@ -1,33 +1,26 @@
-import type { Session } from "next-auth"
+import type { NextAuthConfig, Session, User } from "next-auth"
 import { redirect } from "./navegacao"
 
 /**
- * Substitui "@/lib/auth" nos testes (ver tests/setup.ts).
- *
- * `requireAuth` aqui é uma CÓPIA da regra de src/lib/auth.ts: os testes provam
- * que cada action a chama, não que a original está certa. Mudou lá, mude aqui.
+ * Substitui o pacote "next-auth" nos testes (ver tests/setup.ts): só a leitura
+ * do cookie é de mentira. `obterUsuarioAtual`, `exigir`, `exigirNaAction` e o
+ * `authorize` que rodam são os de src/lib, contra o banco de teste.
  */
-export type UsuarioDeSessao = {
+let sessaoAtual: Session | null = null
+let configuracao: NextAuthConfig | null = null
+
+export class AuthError extends Error {}
+
+/** Sessão já aberta, como a de um token emitido antes para este usuário. */
+export function comoUsuario(usuario: {
   id: string
   nome: string
   email: string
-  // Próxima fase: ainda não existem em Usuario; seguem para session.user.
-  papel?: "ADMIN" | "OPERADOR"
-  ativo?: boolean
-}
-
-let sessaoAtual: Session | null = null
-
-export function comoUsuario({ id, nome, email, papel, ativo }: UsuarioDeSessao) {
-  const user = {
-    id,
-    name: nome,
-    email,
-    ...(papel !== undefined && { papel }),
-    ...(ativo !== undefined && { ativo }),
-  }
+  versaoSessao: number
+}) {
+  const { id, nome, email, versaoSessao } = usuario
   sessaoAtual = {
-    user,
+    user: { id, name: nome, email, versaoSessao },
     expires: new Date(Date.now() + 60 * 60 * 1000).toISOString(),
   }
 }
@@ -36,12 +29,57 @@ export function semSessao() {
   sessaoAtual = null
 }
 
-export async function auth(): Promise<Session | null> {
-  return sessaoAtual
+type Authorize = (
+  credenciais: Record<string, unknown>,
+  request: Request
+) => Promise<User | null>
+
+/**
+ * Login pelo caminho do Auth.js: authorize → callback jwt → callback session,
+ * todos os da configuração real. Diz se entrou e, se sim, abre a sessão.
+ */
+export async function fazerLogin(
+  email: string,
+  senha: string,
+  ip = "203.0.113.1"
+): Promise<boolean> {
+  await import("@/lib/auth")
+  if (!configuracao) throw new Error("NextAuth não foi configurado.")
+
+  const provedor = configuracao.providers[0] as unknown as {
+    options: { authorize: Authorize }
+  }
+  const user = await provedor.options.authorize(
+    { email, senha },
+    new Request("http://localhost/api/auth/callback/credentials", {
+      method: "POST",
+      headers: { "x-forwarded-for": ip },
+    })
+  )
+  if (!user) return false
+
+  const { jwt, session } = configuracao.callbacks ?? {}
+  if (!jwt || !session) throw new Error("Callbacks do Auth.js ausentes.")
+  const token = await jwt({ token: {}, user } as Parameters<typeof jwt>[0])
+  sessaoAtual = (await session({
+    session: { user: {}, expires: "" },
+    token,
+  } as unknown as Parameters<typeof session>[0])) as Session
+  return true
 }
 
-export async function requireAuth(): Promise<Session> {
-  const session = await auth()
-  if (!session?.user) redirect("/login")
-  return session
+export default function NextAuth(config: NextAuthConfig) {
+  configuracao = config
+  return {
+    handlers: {},
+    auth: async () => sessaoAtual,
+    signIn: async (
+      _provedor: string,
+      dados: { email: string; senha: string; redirectTo: string }
+    ) => {
+      if (!(await fazerLogin(dados.email, dados.senha))) throw new AuthError()
+      redirect(dados.redirectTo)
+    },
+    signOut: async () => semSessao(),
+  }
 }

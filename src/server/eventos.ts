@@ -4,7 +4,7 @@ import { revalidatePath } from "next/cache"
 import { z } from "zod"
 import { Prisma } from "@prisma/client"
 import { db } from "@/lib/db"
-import { requireAuth } from "@/lib/auth"
+import { exigirNaAction } from "@/lib/auth"
 import { parseDataLocal } from "@/lib/data"
 import type { ActionState } from "./action-state"
 
@@ -40,7 +40,8 @@ export async function salvarEvento(
   _prev: ActionState,
   formData: FormData
 ): Promise<ActionState> {
-  await requireAuth()
+  const acesso = await exigirNaAction("eventos.gerenciar")
+  if (!acesso.ok) return acesso
 
   const id = (formData.get("id") as string) || undefined
   const parsed = eventoSchema.safeParse({
@@ -119,7 +120,8 @@ export async function configurarLinkReserva(
   _prev: ActionState,
   formData: FormData
 ): Promise<ActionState> {
-  await requireAuth()
+  const acesso = await exigirNaAction("eventos.gerenciar")
+  if (!acesso.ok) return acesso
 
   const parsed = linkSchema.safeParse({
     eventoId: formData.get("eventoId"),
@@ -150,7 +152,8 @@ export async function configurarLinkReserva(
 
 /** Duplica um evento (estrutura, sem vendas/reservas), como pede o PRD. */
 export async function duplicarEvento(id: string): Promise<ActionState> {
-  await requireAuth()
+  const acesso = await exigirNaAction("eventos.gerenciar")
+  if (!acesso.ok) return acesso
 
   const origem = await db.evento.findUnique({ where: { id } })
   if (!origem) return { ok: false, message: "Evento não encontrado." }

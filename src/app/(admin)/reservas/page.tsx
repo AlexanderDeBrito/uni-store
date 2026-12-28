@@ -1,13 +1,14 @@
 import { Check, Package, Ticket } from "lucide-react"
 import { db } from "@/lib/db"
-import { requireAuth } from "@/lib/auth"
+import { exigir } from "@/lib/auth"
+import { pode } from "@/lib/permissoes"
 import { formatarBRL } from "@/lib/money"
 import { STATUS_RESERVA, labelFormaPagamento } from "@/lib/constantes"
 import { descreverVariacao } from "@/lib/produto"
 import { Button } from "@/components/ui/button"
 import { PageHeader } from "@/components/layout/page-header"
 import { StatCard } from "@/components/layout/stat-card"
-import { liberarReservasVencidas } from "@/server/reservas"
+import { liberarReservasVencidas } from "@/lib/vencimentos"
 import { FiltrosReservas } from "./filtros-reservas"
 import { AcoesReserva } from "./acoes-reserva"
 import { RetiradaDialog } from "./retirada-dialog"
@@ -26,7 +27,9 @@ export default async function ReservasPage({
 }: {
   searchParams: Promise<{ q?: string; evento?: string; status?: string }>
 }) {
-  await requireAuth()
+  const { papel } = await exigir("reservas.ver")
+  const podeOperar = pode(papel, "reservas.operar")
+  const podeGerenciar = pode(papel, "reservas.gerenciar")
 
   // Reservas de eventos que já passaram voltam ao estoque automaticamente.
   await liberarReservasVencidas()
@@ -199,12 +202,13 @@ export default async function ReservasPage({
                       </span>
                     </td>
                     <td className="px-4 py-4 pr-6 text-right">
-                      {r.status === "RESERVADA" && (
+                      {r.status === "RESERVADA" && podeOperar && (
                         <div className="flex items-center justify-end gap-1">
                           <RetiradaDialog
                             reservaId={r.id}
                             codigo={r.codigo}
                             nome={r.nome}
+                            podeAjustar={podeGerenciar}
                             itens={r.itens.map((i) => ({
                               id: i.id,
                               descricao: `${i.variacao.produto.nome} ${descreverVariacao(i.variacao)}`,
@@ -220,7 +224,10 @@ export default async function ReservasPage({
                               </Button>
                             }
                           />
-                          <AcoesReserva reservaId={r.id} />
+                          <AcoesReserva
+                            reservaId={r.id}
+                            podeCancelar={podeGerenciar}
+                          />
                         </div>
                       )}
                       {r.status === "RETIRADA" && r.dataRetirada && (

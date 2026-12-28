@@ -11,7 +11,6 @@ import {
 } from "@/components/ui/dialog"
 import { Button } from "@/components/ui/button"
 import { formatarBRL } from "@/lib/money"
-import { formatarCpf } from "@/lib/cpf"
 import { labelFormaPagamento } from "@/lib/constantes"
 import { ExcluirVendaButton } from "./excluir-venda"
 
@@ -19,7 +18,7 @@ export type VendaLinha = {
   id: string
   data: string
   clienteNome: string
-  cpf: string | null
+  cpf: string | null // já formatado ou mascarado pelo servidor
   congregacao: string | null
   setor: string | null
   lider: string | null
@@ -45,7 +44,18 @@ function Campo({ rotulo, valor }: { rotulo: string; valor: string }) {
   )
 }
 
-export function VendasTabela({ vendas }: { vendas: VendaLinha[] }) {
+export function VendasTabela({
+  vendas,
+  veLucro,
+  podeEditar,
+  podeExcluir,
+}: {
+  vendas: VendaLinha[]
+  veLucro: boolean
+  podeEditar: boolean
+  podeExcluir: boolean
+}) {
+  const temAcoes = podeEditar || podeExcluir
   const [selecionada, setSelecionada] = useState<VendaLinha | null>(null)
 
   return (
@@ -61,10 +71,14 @@ export function VendasTabela({ vendas }: { vendas: VendaLinha[] }) {
                 <th className="th-label hidden md:table-cell">Itens</th>
                 <th className="th-label">Pagamento</th>
                 <th className="th-label text-right">Total</th>
-                <th className="th-label hidden text-right sm:table-cell">
-                  Lucro
-                </th>
-                <th className="th-label pr-6 text-right">Ações</th>
+                {veLucro && (
+                  <th className="th-label hidden text-right sm:table-cell">
+                    Lucro
+                  </th>
+                )}
+                {temAcoes && (
+                  <th className="th-label pr-6 text-right">Ações</th>
+                )}
               </tr>
             </thead>
             <tbody className="divide-y divide-linha-suave">
@@ -102,7 +116,7 @@ export function VendasTabela({ vendas }: { vendas: VendaLinha[] }) {
                         </p>
                         {v.cpf && (
                           <p className="text-xs text-texto-tenue">
-                            {formatarCpf(v.cpf)}
+                            {v.cpf}
                           </p>
                         )}
                       </div>
@@ -129,34 +143,40 @@ export function VendasTabela({ vendas }: { vendas: VendaLinha[] }) {
                   <td className="px-4 py-4 text-right text-sm font-bold text-texto-forte">
                     {formatarBRL(v.total)}
                   </td>
-                  <td className="hidden px-4 py-4 text-right text-sm sm:table-cell">
-                    {v.lucroTotal === null ? (
-                      <span className="text-neutral-300" title="Sem custo registrado">
-                        n/c
-                      </span>
-                    ) : (
-                      <span className="font-medium text-texto-medio">
-                        {formatarBRL(v.lucroTotal)}
-                      </span>
-                    )}
-                  </td>
-                  <td
-                    className="px-4 py-4 pr-6 text-right"
-                    onClick={(e) => e.stopPropagation()}
-                  >
-                    <div className="flex justify-end gap-1">
-                      <Button
-                        variant="ghost"
-                        size="icon-sm"
-                        aria-label="Editar venda"
-                        nativeButton={false}
-                        render={<Link href={`/vendas/${v.id}/editar`} />}
-                      >
-                        <Pencil className="size-4" />
-                      </Button>
-                      <ExcluirVendaButton vendaId={v.id} />
-                    </div>
-                  </td>
+                  {veLucro && (
+                    <td className="hidden px-4 py-4 text-right text-sm sm:table-cell">
+                      {v.lucroTotal === null ? (
+                        <span className="text-neutral-300" title="Sem custo registrado">
+                          n/c
+                        </span>
+                      ) : (
+                        <span className="font-medium text-texto-medio">
+                          {formatarBRL(v.lucroTotal)}
+                        </span>
+                      )}
+                    </td>
+                  )}
+                  {temAcoes && (
+                    <td
+                      className="px-4 py-4 pr-6 text-right"
+                      onClick={(e) => e.stopPropagation()}
+                    >
+                      <div className="flex justify-end gap-1">
+                        {podeEditar && (
+                          <Button
+                            variant="ghost"
+                            size="icon-sm"
+                            aria-label="Editar venda"
+                            nativeButton={false}
+                            render={<Link href={`/vendas/${v.id}/editar`} />}
+                          >
+                            <Pencil className="size-4" />
+                          </Button>
+                        )}
+                        {podeExcluir && <ExcluirVendaButton vendaId={v.id} />}
+                      </div>
+                    </td>
+                  )}
                 </tr>
               ))}
             </tbody>
@@ -182,9 +202,7 @@ export function VendasTabela({ vendas }: { vendas: VendaLinha[] }) {
                   <Campo rotulo="Cliente" valor={selecionada.clienteNome} />
                   <Campo
                     rotulo="CPF"
-                    valor={
-                      selecionada.cpf ? formatarCpf(selecionada.cpf) : "não informado"
-                    }
+                    valor={selecionada.cpf ?? "não informado"}
                   />
                   <Campo rotulo="Data" valor={selecionada.data} />
                   <Campo
@@ -249,26 +267,30 @@ export function VendasTabela({ vendas }: { vendas: VendaLinha[] }) {
                       {formatarBRL(selecionada.total)}
                     </p>
                   </div>
-                  <div className="text-right">
-                    <p className="text-xs tracking-widest text-texto-tenue uppercase">
-                      Lucro
-                    </p>
-                    <p className="text-lg font-semibold">
-                      {selecionada.lucroTotal === null
-                        ? "não calculado"
-                        : formatarBRL(selecionada.lucroTotal)}
-                    </p>
-                  </div>
+                  {veLucro && (
+                    <div className="text-right">
+                      <p className="text-xs tracking-widest text-texto-tenue uppercase">
+                        Lucro
+                      </p>
+                      <p className="text-lg font-semibold">
+                        {selecionada.lucroTotal === null
+                          ? "não calculado"
+                          : formatarBRL(selecionada.lucroTotal)}
+                      </p>
+                    </div>
+                  )}
                 </div>
 
-                <Button
-                  variant="outline"
-                  className="w-full"
-                  nativeButton={false}
-                  render={<Link href={`/vendas/${selecionada.id}/editar`} />}
-                >
-                  <Pencil className="size-4" /> Editar venda
-                </Button>
+                {podeEditar && (
+                  <Button
+                    variant="outline"
+                    className="w-full"
+                    nativeButton={false}
+                    render={<Link href={`/vendas/${selecionada.id}/editar`} />}
+                  >
+                    <Pencil className="size-4" /> Editar venda
+                  </Button>
+                )}
               </div>
             </>
           )}

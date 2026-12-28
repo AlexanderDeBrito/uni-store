@@ -1,6 +1,6 @@
 import { notFound } from "next/navigation"
 import { db } from "@/lib/db"
-import { requireAuth } from "@/lib/auth"
+import { exigir } from "@/lib/auth"
 import { PageHeader } from "@/components/layout/page-header"
 import { VendaForm } from "../../venda-form"
 
@@ -11,7 +11,7 @@ export default async function EditarVendaPage({
 }: {
   params: Promise<{ id: string }>
 }) {
-  await requireAuth()
+  await exigir("vendas.editar")
   const { id } = await params
 
   const [venda, setores, congregacoes, produtos, eventos] = await Promise.all([

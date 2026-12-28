@@ -3,7 +3,7 @@
 import { revalidatePath } from "next/cache"
 import { z } from "zod"
 import { db } from "@/lib/db"
-import { requireAuth } from "@/lib/auth"
+import { exigirNaAction } from "@/lib/auth"
 import { parseBRL } from "@/lib/money"
 import { parseDataLocal } from "@/lib/data"
 import type { ActionState } from "./action-state"
@@ -27,7 +27,8 @@ export async function registrarEntrada(
   _prev: ActionState,
   formData: FormData
 ): Promise<ActionState> {
-  const session = await requireAuth()
+  const acesso = await exigirNaAction("estoque.movimentar")
+  if (!acesso.ok) return acesso
 
   const custo = parseBRL((formData.get("custoUnitario") as string) ?? "")
   const parsed = entradaSchema.safeParse({
@@ -54,7 +55,7 @@ export async function registrarEntrada(
         custoUnitario,
         data,
         observacao: observacao || null,
-        usuarioId: session.user.id,
+        usuarioId: acesso.usuario.id,
       },
     })
     await tx.variacao.update({
@@ -86,7 +87,8 @@ export async function registrarAjuste(
   _prev: ActionState,
   formData: FormData
 ): Promise<ActionState> {
-  const session = await requireAuth()
+  const acesso = await exigirNaAction("estoque.movimentar")
+  if (!acesso.ok) return acesso
 
   const parsed = ajusteSchema.safeParse({
     variacaoId: formData.get("variacaoId"),
@@ -126,7 +128,7 @@ export async function registrarAjuste(
           origem: "AJUSTE_MANUAL",
           quantidade,
           observacao,
-          usuarioId: session.user.id,
+          usuarioId: acesso.usuario.id,
         },
       })
     })

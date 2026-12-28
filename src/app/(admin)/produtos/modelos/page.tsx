@@ -1,6 +1,6 @@
 import { FileText, Plus } from "lucide-react"
 import { db } from "@/lib/db"
-import { requireAuth } from "@/lib/auth"
+import { exigir } from "@/lib/auth"
 import { storageConfigurado } from "@/lib/storage"
 import { Button } from "@/components/ui/button"
 import { PageHeader } from "@/components/layout/page-header"
@@ -11,7 +11,7 @@ import { ExcluirModeloButton } from "./excluir-modelo"
 export const metadata = { title: "Modelos — UNI STORE" }
 
 export default async function ModelosPage() {
-  await requireAuth()
+  await exigir("produtos.gerenciar")
 
   const modelos = await db.modelo.findMany({
     include: { _count: { select: { produtos: true } } },

@@ -1,10 +1,11 @@
 import { ClipboardList, Factory, Package, Users } from "lucide-react"
 import type { Prisma, StatusSolicitacao } from "@prisma/client"
 import { db } from "@/lib/db"
-import { requireAuth } from "@/lib/auth"
+import { exigir } from "@/lib/auth"
+import { pode } from "@/lib/permissoes"
 import { descreverVariacao } from "@/lib/produto"
 import { consolidarParaProducao } from "@/lib/producao"
-import { liberarSolicitacoesVencidas } from "@/server/solicitacoes"
+import { liberarSolicitacoesVencidas } from "@/lib/vencimentos"
 import { formatarBRL } from "@/lib/money"
 import { Button } from "@/components/ui/button"
 import { PageHeader } from "@/components/layout/page-header"
@@ -48,7 +49,8 @@ export default async function SolicitacoesPage({
 }: {
   searchParams: Promise<{ evento?: string; status?: string }>
 }) {
-  await requireAuth()
+  const { papel } = await exigir("solicitacoes.ver")
+  const podeGerenciar = pode(papel, "solicitacoes.gerenciar")
 
   // Solicitações de eventos que já passaram devolvem as peças ao estoque.
   await liberarSolicitacoesVencidas()
@@ -155,7 +157,7 @@ export default async function SolicitacoesPage({
                 Quanto produzir de cada peça
               </h2>
             </div>
-            {previa && eventoSelecionado && previa.itens.length > 0 && (
+            {podeGerenciar && previa && eventoSelecionado && previa.itens.length > 0 && (
               <GerarPedidoDialog
                 eventoId={eventoSelecionado.id}
                 eventoNome={eventoSelecionado.nome}
@@ -203,6 +205,8 @@ export default async function SolicitacoesPage({
       )}
 
       <ListaSolicitacoes
+        podeGerenciar={podeGerenciar}
+        podeEntregar={pode(papel, "solicitacoes.entregar")}
         solicitacoes={solicitacoes.map((s) => ({
           id: s.id,
           codigo: s.codigo,

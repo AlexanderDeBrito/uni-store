@@ -1,6 +1,6 @@
 import { Building2, MapPin, Plus, Users } from "lucide-react"
 import { db } from "@/lib/db"
-import { requireAuth } from "@/lib/auth"
+import { exigir } from "@/lib/auth"
 import { Button } from "@/components/ui/button"
 import { PageHeader } from "@/components/layout/page-header"
 import { StatCard } from "@/components/layout/stat-card"
@@ -9,7 +9,7 @@ import { SetorDialog } from "./setor-dialog"
 export const metadata = { title: "Setores — UNI STORE" }
 
 export default async function SetoresPage() {
-  await requireAuth()
+  await exigir("organizacao.ver")
 
   const [setores, totalCongregacoes] = await Promise.all([
     db.setor.findMany({

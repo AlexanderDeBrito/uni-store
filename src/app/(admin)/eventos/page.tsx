@@ -1,7 +1,8 @@
 import Link from "next/link"
 import { CalendarDays, Link2, MapPin, Plus, Ticket } from "lucide-react"
 import { db } from "@/lib/db"
-import { requireAuth } from "@/lib/auth"
+import { exigir } from "@/lib/auth"
+import { pode } from "@/lib/permissoes"
 import { formatarBRL } from "@/lib/money"
 import { STATUS_EVENTO } from "@/lib/constantes"
 import { descreverVariacao } from "@/lib/produto"
@@ -26,7 +27,8 @@ function paraInputDataHora(data: Date | null): string {
 }
 
 export default async function EventosPage() {
-  await requireAuth()
+  const { papel } = await exigir("eventos.ver")
+  const podeGerenciar = pode(papel, "eventos.gerenciar")
 
   const [eventos, produtos] = await Promise.all([
     db.evento.findMany({
@@ -61,13 +63,15 @@ export default async function EventosPage() {
         titulo="Eventos"
         subtitulo="Vigílias, conferências e ações — cada um com seu link público de reserva"
         acao={
-          <EventoDialog
-            trigger={
-              <Button className="rounded-xl">
-                <Plus className="size-4" /> Novo evento
-              </Button>
-            }
-          />
+          podeGerenciar && (
+            <EventoDialog
+              trigger={
+                <Button className="rounded-xl">
+                  <Plus className="size-4" /> Novo evento
+                </Button>
+              }
+            />
+          )
         }
       />
 
@@ -168,20 +172,22 @@ export default async function EventosPage() {
                 </div>
 
                 <div className="mt-4 flex flex-wrap gap-2">
-                  <LinkDialog
-                    eventoId={e.id}
-                    eventoNome={e.nome}
-                    slug={e.slug}
-                    prazoInicial={paraInputDataHora(e.prazoReserva)}
-                    dataInicioInicial={paraInputData(e.dataInicio)}
-                    dataFimInicial={paraInputData(e.dataFim)}
-                    statusInicial={e.status}
-                    trigger={
-                      <Button size="sm" className="rounded-xl">
-                        <Link2 className="size-4" /> Configurar link
-                      </Button>
-                    }
-                  />
+                  {podeGerenciar && (
+                    <LinkDialog
+                      eventoId={e.id}
+                      eventoNome={e.nome}
+                      slug={e.slug}
+                      prazoInicial={paraInputDataHora(e.prazoReserva)}
+                      dataInicioInicial={paraInputData(e.dataInicio)}
+                      dataFimInicial={paraInputData(e.dataFim)}
+                      statusInicial={e.status}
+                      trigger={
+                        <Button size="sm" className="rounded-xl">
+                          <Link2 className="size-4" /> Configurar link
+                        </Button>
+                      }
+                    />
+                  )}
                   <CopiarLink slug={e.slug} />
                   <Button
                     variant="outline"
@@ -207,22 +213,26 @@ export default async function EventosPage() {
                   >
                     Reservas
                   </Button>
-                  <EventoDialog
-                    evento={{
-                      id: e.id,
-                      nome: e.nome,
-                      descricao: e.descricao,
-                      local: e.local,
-                    }}
-                    produtos={opcoesProduto}
-                    selecionadosIniciais={e.produtos.map((p) => p.variacaoId)}
-                    trigger={
-                      <Button variant="ghost" size="sm">
-                        Editar
-                      </Button>
-                    }
-                  />
-                  <DuplicarEventoButton eventoId={e.id} />
+                  {podeGerenciar && (
+                    <>
+                      <EventoDialog
+                        evento={{
+                          id: e.id,
+                          nome: e.nome,
+                          descricao: e.descricao,
+                          local: e.local,
+                        }}
+                        produtos={opcoesProduto}
+                        selecionadosIniciais={e.produtos.map((p) => p.variacaoId)}
+                        trigger={
+                          <Button variant="ghost" size="sm">
+                            Editar
+                          </Button>
+                        }
+                      />
+                      <DuplicarEventoButton eventoId={e.id} />
+                    </>
+                  )}
                 </div>
               </div>
             )

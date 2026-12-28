@@ -4,7 +4,7 @@ import { revalidatePath } from "next/cache"
 import { z } from "zod"
 import type { Prisma } from "@prisma/client"
 import { db } from "@/lib/db"
-import { requireAuth } from "@/lib/auth"
+import { exigirNaAction } from "@/lib/auth"
 import { limparCpf, validarCpf } from "@/lib/cpf"
 import { custoUnitarioVariacao } from "./custo"
 
@@ -179,7 +179,8 @@ async function resolverCliente(tx: Tx, dados: VendaPayload) {
 }
 
 export async function criarVenda(payload: VendaPayload): Promise<VendaResult> {
-  const session = await requireAuth()
+  const acesso = await exigirNaAction("vendas.criar")
+  if (!acesso.ok) return acesso
 
   const parsed = vendaSchema.safeParse(payload)
   if (!parsed.success) {
@@ -200,7 +201,7 @@ export async function criarVenda(payload: VendaPayload): Promise<VendaResult> {
           formaPagamento: dados.formaPagamento,
           observacoes: dados.observacoes || null,
           total: 0,
-          usuarioId: session.user.id,
+          usuarioId: acesso.usuario.id,
         },
       })
       const { total, lucroTotal } = await aplicarItens(
@@ -208,7 +209,7 @@ export async function criarVenda(payload: VendaPayload): Promise<VendaResult> {
         venda.id,
         dados.itens,
         "VENDA",
-        session.user.id
+        acesso.usuario.id
       )
       await tx.venda.update({
         where: { id: venda.id },
@@ -235,7 +236,8 @@ export async function editarVenda(
   vendaId: string,
   payload: VendaPayload
 ): Promise<VendaResult> {
-  const session = await requireAuth()
+  const acesso = await exigirNaAction("vendas.editar")
+  if (!acesso.ok) return acesso
 
   const parsed = vendaSchema.safeParse(payload)
   if (!parsed.success) {
@@ -248,7 +250,7 @@ export async function editarVenda(
       const venda = await tx.venda.findUnique({ where: { id: vendaId } })
       if (!venda) throw new Error("Venda não encontrada.")
 
-      await reverterItens(tx, vendaId, "EDICAO_VENDA", session.user.id)
+      await reverterItens(tx, vendaId, "EDICAO_VENDA", acesso.usuario.id)
 
       const cliente = await resolverCliente(tx, dados)
       const { total, lucroTotal } = await aplicarItens(
@@ -256,7 +258,7 @@ export async function editarVenda(
         vendaId,
         dados.itens,
         "EDICAO_VENDA",
-        session.user.id
+        acesso.usuario.id
       )
       await tx.venda.update({
         where: { id: vendaId },
@@ -289,14 +291,15 @@ export async function editarVenda(
 }
 
 export async function excluirVenda(vendaId: string): Promise<VendaResult> {
-  const session = await requireAuth()
+  const acesso = await exigirNaAction("vendas.excluir")
+  if (!acesso.ok) return acesso
 
   try {
     await db.$transaction(async (tx) => {
       const venda = await tx.venda.findUnique({ where: { id: vendaId } })
       if (!venda) throw new Error("Venda não encontrada.")
 
-      await reverterItens(tx, vendaId, "EXCLUSAO_VENDA", session.user.id)
+      await reverterItens(tx, vendaId, "EXCLUSAO_VENDA", acesso.usuario.id)
       await tx.venda.delete({ where: { id: vendaId } })
     })
 

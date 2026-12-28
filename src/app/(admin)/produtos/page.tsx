@@ -1,6 +1,7 @@
 import { Package, Plus } from "lucide-react"
 import { db } from "@/lib/db"
-import { requireAuth } from "@/lib/auth"
+import { exigir } from "@/lib/auth"
+import { pode } from "@/lib/permissoes"
 import { storageConfigurado } from "@/lib/storage"
 import { Button } from "@/components/ui/button"
 import { PageHeader } from "@/components/layout/page-header"
@@ -16,7 +17,9 @@ export default async function ProdutosPage({
 }: {
   searchParams: Promise<{ categoria?: string; q?: string }>
 }) {
-  await requireAuth()
+  const { papel } = await exigir("produtos.ver")
+  const podeGerenciar = pode(papel, "produtos.gerenciar")
+  const veCusto = pode(papel, "lucro.ver")
   const { categoria, q } = await searchParams
   const busca = q?.trim()
 
@@ -52,19 +55,21 @@ export default async function ProdutosPage({
         titulo="Produtos"
         subtitulo="Vitrine por produto — cada card reúne as variações e o estoque"
         acao={
-          <ProdutoDialog
-            modelos={modelos}
-            uploadDisponivel={storageConfigurado()}
-            trigger={
-              <Button className="rounded-xl">
-                <Plus className="size-4" /> Novo produto
-              </Button>
-            }
-          />
+          podeGerenciar && (
+            <ProdutoDialog
+              modelos={modelos}
+              uploadDisponivel={storageConfigurado()}
+              trigger={
+                <Button className="rounded-xl">
+                  <Plus className="size-4" /> Novo produto
+                </Button>
+              }
+            />
+          )
         }
       />
 
-      <ProdutosTabs />
+      {podeGerenciar && <ProdutosTabs />}
 
       <FiltrosCatalogo resultados={produtos.length} />
 
@@ -88,7 +93,7 @@ export default async function ProdutosPage({
                 categoria: p.categoria,
                 descricao: p.descricao,
                 precoVenda: p.precoVenda,
-                custoReferencia: p.custoReferencia,
+                custoReferencia: veCusto ? p.custoReferencia : null,
                 imagemUrl: p.imagemUrl,
                 imagemTipo: p.imagemTipo,
                 imagemNome: p.imagemNome,
@@ -113,6 +118,8 @@ export default async function ProdutosPage({
               }}
               modelos={modelos}
               uploadDisponivel={storageConfigurado()}
+              podeGerenciar={podeGerenciar}
+              veCusto={veCusto}
             />
           ))}
         </div>

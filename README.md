@@ -55,6 +55,8 @@ Sistema de gestão de estoque, vendas e eventos para loja de vestuário jovem (U
 
    > A migração inicial também está em `supabase/migrations/` — a integração GitHub do Supabase pode aplicá-la automaticamente; nesse caso o `migrate deploy` apenas confirma que está tudo em dia.
 
+   O seed exige `ADMIN_EMAIL` e `ADMIN_PASSWORD` preenchidos; não há credencial padrão.
+
 4. **Rodar:**
 
    ```bash
@@ -67,7 +69,7 @@ Sistema de gestão de estoque, vendas e eventos para loja de vestuário jovem (U
 
 Veja [`deploy/MIGRACAO_VPS.md`](deploy/MIGRACAO_VPS.md): app + PostgreSQL + HTTPS + backup diário via Docker Compose, sem a pausa do Supabase Free.
 
-Para criar um usuário de acesso: `npm run user:create -- <login> '<senha>' [Nome]` (o login pode ser e-mail ou um nome simples).
+Para criar um administrador, ou recuperar o acesso de um usuário: `npm run user:create -- <login> [Nome]` no servidor (o login pode ser e-mail ou um nome simples). A senha é pedida em seguida, sem aparecer; nunca vai na linha de comando.
 
 ## Deploy (Vercel — legado)
 
@@ -88,6 +90,7 @@ Para criar um usuário de acesso: `npm run user:create -- <login> '<senha>' [Nom
 | `npm run build` | build de produção |
 | `npm run db:migrate` | cria/aplica migrações (dev) |
 | `npm run db:seed` | admin + dados de demonstração |
+| `npm run db:reset` | **apaga tudo** e semeia do zero; recusa banco que não seja local |
 | `npm run db:studio` | Prisma Studio (inspecionar o banco) |
 
 ## Roadmap

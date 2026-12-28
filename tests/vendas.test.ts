@@ -20,7 +20,7 @@ let usuario: Awaited<ReturnType<typeof criarUsuario>>
 let produto: Awaited<ReturnType<typeof criarProduto>>
 
 beforeEach(async () => {
-  usuario = await criarUsuario()
+  usuario = await criarUsuario({ papel: "ADMIN" })
   produto = await criarProduto({
     usuarioId: usuario.id,
     precoVenda: 5000,
@@ -194,7 +194,5 @@ describe("sem sessão", () => {
 
 describe("próximas fases", () => {
   it.todo("idempotência: envio duplo da mesma venda registra uma só")
-  it.todo("autorização por papel: OPERADOR não executa ação de ADMIN")
-  it.todo("revogação: usuário desativado perde o acesso com a sessão ainda aberta")
   it.todo("último administrador não pode ser removido nem rebaixado")
 })

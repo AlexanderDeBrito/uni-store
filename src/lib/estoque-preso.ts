@@ -1,4 +1,5 @@
 import type { Prisma } from "@prisma/client"
+import { ErroDeNegocio } from "@/lib/erros"
 
 type Tx = Prisma.TransactionClient
 
@@ -44,7 +45,7 @@ export async function segurarEstoque(
       include: { produto: true },
     })
     const disponivel = v ? v.estoqueAtual - v.estoqueReservado : 0
-    throw new Error(
+    throw new ErroDeNegocio(
       `Estoque insuficiente de ${descreverItem(v)}. Disponível: ${disponivel}`
     )
   }
@@ -61,4 +62,12 @@ export async function liberarEstoque(
     SET "estoqueReservado" = GREATEST("estoqueReservado" - ${quantidade}, 0)
     WHERE "id" = ${variacaoId}
   `
+}
+
+/** Devolve ao disponível tudo que uma reserva em aberto prendia. */
+export async function liberarItensDaReserva(tx: Tx, reservaId: string) {
+  const itens = await tx.reservaItem.findMany({ where: { reservaId } })
+  for (const item of itens) {
+    await liberarEstoque(tx, item.variacaoId, item.quantidade)
+  }
 }

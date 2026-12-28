@@ -52,10 +52,14 @@ export function CardProduto({
   produto,
   modelos,
   uploadDisponivel,
+  podeGerenciar,
+  veCusto,
 }: {
   produto: ProdutoCard
   modelos: { id: string; nome: string }[]
   uploadDisponivel: boolean
+  podeGerenciar: boolean
+  veCusto: boolean
 }) {
   const [aberto, setAberto] = useState(false)
 
@@ -129,22 +133,24 @@ export function CardProduto({
               {disponivel} disp.
               {reservado > 0 && ` · ${reservado} res.`}
             </span>
-            <div className="flex gap-1">
-              <EditarProdutoDialog
-                produto={produto}
-                modelos={modelos}
-                uploadDisponivel={uploadDisponivel}
-                trigger={
-                  <Button variant="ghost" size="icon-sm" aria-label="Editar produto">
-                    <Pencil className="size-4" />
-                  </Button>
-                }
-              />
-              <ExcluirProdutoButton
-                produtoId={produto.id}
-                descricao={produto.nome}
-              />
-            </div>
+            {podeGerenciar && (
+              <div className="flex gap-1">
+                <EditarProdutoDialog
+                  produto={produto}
+                  modelos={modelos}
+                  uploadDisponivel={uploadDisponivel}
+                  trigger={
+                    <Button variant="ghost" size="icon-sm" aria-label="Editar produto">
+                      <Pencil className="size-4" />
+                    </Button>
+                  }
+                />
+                <ExcluirProdutoButton
+                  produtoId={produto.id}
+                  descricao={produto.nome}
+                />
+              </div>
+            )}
           </div>
         </div>
       </div>
@@ -173,10 +179,12 @@ export function CardProduto({
                 rotulo="Preço de venda"
                 valor={formatarBRL(produto.precoVenda)}
               />
-              <Campo
-                rotulo="Custo de referência"
-                valor={formatarBRL(produto.custoReferencia)}
-              />
+              {veCusto && (
+                <Campo
+                  rotulo="Custo de referência"
+                  valor={formatarBRL(produto.custoReferencia)}
+                />
+              )}
               {produto.modelo && (
                 <Campo rotulo="Modelo" valor={produto.modelo.nome} />
               )}

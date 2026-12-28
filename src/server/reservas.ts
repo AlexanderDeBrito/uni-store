@@ -2,15 +2,23 @@
 
 import { revalidatePath } from "next/cache"
 import { z } from "zod"
-import type { Prisma } from "@prisma/client"
 import { db } from "@/lib/db"
-import { requireAuth } from "@/lib/auth"
-import { limparCpf } from "@/lib/cpf"
-import { descreverItem, liberarEstoque, segurarEstoque } from "@/lib/estoque-preso"
+import { exigirNaAction } from "@/lib/auth"
+import { limparCpf, validarCpf } from "@/lib/cpf"
+import {
+  MUITOS_ENVIOS,
+  mensagemPublica,
+  podeEnviar,
+} from "@/lib/envio-publico"
+import { ErroDeNegocio } from "@/lib/erros"
+import {
+  descreverItem,
+  liberarEstoque,
+  liberarItensDaReserva,
+  segurarEstoque,
+} from "@/lib/estoque-preso"
 import { custoUnitarioVariacao } from "./custo"
 import type { ActionState } from "./action-state"
-
-type Tx = Prisma.TransactionClient
 
 const itemSchema = z.object({
   variacaoId: z.string().min(1),
@@ -21,7 +29,11 @@ const reservaSchema = z.object({
   eventoId: z.string().min(1),
   nome: z.string().trim().min(1, "Informe seu nome"),
   telefone: z.string().trim().min(8, "Informe um telefone válido"),
-  cpf: z.string().trim().optional(),
+  cpf: z
+    .string()
+    .trim()
+    .optional()
+    .refine((v) => !v || validarCpf(v), "CPF inválido"),
   congregacaoId: z.string().optional(),
   formaPagamento: z.enum(["CARTAO", "PIX", "DINHEIRO"]).optional(),
   observacoes: z.string().trim().optional(),
@@ -31,13 +43,6 @@ const reservaSchema = z.object({
 export type ReservaPayload = z.infer<typeof reservaSchema>
 export type ReservaResult = ActionState & { codigo?: string }
 
-async function liberarItensDaReserva(tx: Tx, reservaId: string) {
-  const itens = await tx.reservaItem.findMany({ where: { reservaId } })
-  for (const item of itens) {
-    await liberarEstoque(tx, item.variacaoId, item.quantidade)
-  }
-}
-
 /** Cria reserva pelo link público (sem login) e já segura as peças. */
 export async function criarReserva(payload: ReservaPayload): Promise<ReservaResult> {
   const parsed = reservaSchema.safeParse(payload)
@@ -46,12 +51,24 @@ export async function criarReserva(payload: ReservaPayload): Promise<ReservaResu
   }
   const dados = parsed.data
 
-  const evento = await db.evento.findUnique({ where: { id: dados.eventoId } })
+  const evento = await db.evento.findUnique({
+    where: { id: dados.eventoId },
+    include: { produtos: { select: { variacaoId: true } } },
+  })
   if (!evento || evento.status === "ENCERRADO") {
     return { ok: false, message: "Este evento não está mais recebendo reservas." }
   }
   if (evento.prazoReserva && evento.prazoReserva < new Date()) {
     return { ok: false, message: "O prazo para reservas deste evento encerrou." }
+  }
+
+  // Só valem as peças que o evento liberou; impede um id forjado de entrar.
+  const liberadas = new Set(evento.produtos.map((p) => p.variacaoId))
+  if (dados.itens.some((i) => !liberadas.has(i.variacaoId))) {
+    return { ok: false, message: "Há uma peça que não pertence a este evento." }
+  }
+  if (!(await podeEnviar(evento.id))) {
+    return { ok: false, message: MUITOS_ENVIOS }
   }
 
   try {
@@ -77,7 +94,7 @@ export async function criarReserva(payload: ReservaPayload): Promise<ReservaResu
           where: { id: item.variacaoId },
           include: { produto: true },
         })
-        if (!variacao) throw new Error("Produto não encontrado.")
+        if (!variacao) throw new ErroDeNegocio("Produto não encontrado.")
 
         await segurarEstoque(tx, item.variacaoId, item.quantidade)
         await tx.reservaItem.create({
@@ -97,7 +114,7 @@ export async function criarReserva(payload: ReservaPayload): Promise<ReservaResu
     revalidatePath("/estoque")
     return { ok: true, message: "Reserva registrada!", codigo }
   } catch (e) {
-    return { ok: false, message: (e as Error).message }
+    return { ok: false, message: mensagemPublica(e, "criarReserva") }
   }
 }
 
@@ -109,7 +126,8 @@ export async function editarReserva(
   reservaId: string,
   itens: { itemId: string; quantidade: number }[]
 ): Promise<ActionState> {
-  await requireAuth()
+  const acesso = await exigirNaAction("reservas.gerenciar")
+  if (!acesso.ok) return acesso
 
   try {
     await db.$transaction(async (tx) => {
@@ -174,7 +192,8 @@ export async function confirmarRetirada(
   reservaId: string,
   pagamentos: { forma: "CARTAO" | "PIX" | "DINHEIRO"; valor: number }[]
 ): Promise<ActionState> {
-  const session = await requireAuth()
+  const acesso = await exigirNaAction("reservas.operar")
+  if (!acesso.ok) return acesso
 
   const parsed = pagamentoSchema.safeParse(pagamentos)
   if (!parsed.success) {
@@ -217,7 +236,7 @@ export async function confirmarRetirada(
           formaPagamento: predominante.forma,
           total,
           observacoes: `Retirada da reserva ${reserva.codigo}`,
-          usuarioId: session.user.id,
+          usuarioId: acesso.usuario.id,
         },
       })
 
@@ -255,7 +274,7 @@ export async function confirmarRetirada(
             quantidade: item.quantidade,
             vendaId: venda.id,
             observacao: `Retirada da reserva ${reserva.codigo}`,
-            usuarioId: session.user.id,
+            usuarioId: acesso.usuario.id,
           },
         })
 
@@ -293,7 +312,8 @@ export async function confirmarRetirada(
 export async function marcarInadimplente(
   reservaId: string
 ): Promise<ActionState> {
-  await requireAuth()
+  const acesso = await exigirNaAction("reservas.operar")
+  if (!acesso.ok) return acesso
 
   try {
     await db.$transaction(async (tx) => {
@@ -321,7 +341,8 @@ export async function marcarInadimplente(
 }
 
 export async function cancelarReserva(reservaId: string): Promise<ActionState> {
-  await requireAuth()
+  const acesso = await exigirNaAction("reservas.gerenciar")
+  if (!acesso.ok) return acesso
 
   try {
     await db.$transaction(async (tx) => {
@@ -343,41 +364,4 @@ export async function cancelarReserva(reservaId: string): Promise<ActionState> {
   revalidatePath("/reservas")
   revalidatePath("/estoque")
   return { ok: true, message: "Reserva cancelada — peças devolvidas ao estoque." }
-}
-
-/**
- * Encerra automaticamente as reservas de eventos que já passaram e não foram
- * retiradas, devolvendo as peças. Chamado ao abrir a lista de reservas.
- */
-export async function liberarReservasVencidas(): Promise<number> {
-  // Compara com o início de hoje: um evento que acontece hoje ainda não venceu.
-  const inicioDeHoje = new Date()
-  inicioDeHoje.setHours(0, 0, 0, 0)
-
-  const vencidas = await db.reserva.findMany({
-    where: {
-      status: "RESERVADA",
-      evento: {
-        OR: [
-          { dataFim: { lt: inicioDeHoje } },
-          { dataFim: null, dataInicio: { lt: inicioDeHoje } },
-        ],
-      },
-    },
-    select: { id: true },
-  })
-  if (vencidas.length === 0) return 0
-
-  await db.$transaction(async (tx) => {
-    for (const r of vencidas) {
-      await liberarItensDaReserva(tx, r.id)
-      await tx.reserva.update({
-        where: { id: r.id },
-        data: { status: "INADIMPLENTE" },
-      })
-    }
-  })
-
-  revalidatePath("/estoque")
-  return vencidas.length
 }

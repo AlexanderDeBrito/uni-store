@@ -1,6 +1,6 @@
 import { Inter } from "next/font/google"
 import { redirect } from "next/navigation"
-import { auth } from "@/lib/auth"
+import { obterUsuarioAtual } from "@/lib/auth"
 import { MarcaUni } from "@/components/layout/marca-uni"
 import { LoginForm } from "./login-form"
 
@@ -48,8 +48,9 @@ function TexturaStore() {
 }
 
 export default async function LoginPage() {
-  const session = await auth()
-  if (session?.user) redirect("/dashboard")
+  // Consulta o banco: confiar só no cookie faria quem foi revogado ficar
+  // indo e voltando entre /login e /dashboard.
+  if (await obterUsuarioAtual()) redirect("/dashboard")
 
   return (
     <main className={`flex min-h-screen flex-col lg:flex-row ${inter.className}`}>

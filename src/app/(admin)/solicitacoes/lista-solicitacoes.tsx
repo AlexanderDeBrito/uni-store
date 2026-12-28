@@ -3,6 +3,7 @@
 import { useState, useTransition } from "react"
 import { toast } from "sonner"
 import {
+  Check,
   ChevronDown,
   Copy,
   Loader2,
@@ -54,7 +55,14 @@ const COR_STATUS: Record<StatusSolicitacao, string> = {
   CANCELADA: "bg-muted text-texto-tenue line-through",
 }
 
-function Cartao({ s }: { s: SolicitacaoView }) {
+type Permissoes = { podeGerenciar: boolean; podeEntregar: boolean }
+
+function Cartao({
+  s,
+  podeGerenciar,
+  podeEntregar,
+}: { s: SolicitacaoView } & Permissoes) {
+  const emAberto = s.status === "ABERTA" || s.status === "EM_PRODUCAO"
   const [aberto, setAberto] = useState(false)
   const [atendendo, setAtendendo] = useState(false)
   const [pending, startTransition] = useTransition()
@@ -169,25 +177,32 @@ function Cartao({ s }: { s: SolicitacaoView }) {
               <Button variant="outline" size="sm" onClick={copiarLista}>
                 <Copy className="size-3.5" /> Copiar lista
               </Button>
-              <div className="w-40">
-                <NativeSelect
-                  value={statusLocal}
-                  disabled={pending}
-                  aria-label={`Status da solicitação ${s.codigo}`}
-                  className="bg-superficie"
-                  onChange={(e) =>
-                    escolherStatus(e.target.value as StatusSolicitacao)
-                  }
-                >
-                  {(
-                    Object.keys(ROTULO_STATUS) as StatusSolicitacao[]
-                  ).map((st) => (
-                    <option key={st} value={st}>
-                      {ROTULO_STATUS[st]}
-                    </option>
-                  ))}
-                </NativeSelect>
-              </div>
+              {podeGerenciar && (
+                <div className="w-40">
+                  <NativeSelect
+                    value={statusLocal}
+                    disabled={pending}
+                    aria-label={`Status da solicitação ${s.codigo}`}
+                    className="bg-superficie"
+                    onChange={(e) =>
+                      escolherStatus(e.target.value as StatusSolicitacao)
+                    }
+                  >
+                    {(
+                      Object.keys(ROTULO_STATUS) as StatusSolicitacao[]
+                    ).map((st) => (
+                      <option key={st} value={st}>
+                        {ROTULO_STATUS[st]}
+                      </option>
+                    ))}
+                  </NativeSelect>
+                </div>
+              )}
+              {!podeGerenciar && podeEntregar && emAberto && (
+                <Button size="sm" onClick={() => setAtendendo(true)}>
+                  <Check className="size-3.5" /> Entregar
+                </Button>
+              )}
               {pending && (
                 <Loader2 className="size-4 animate-spin text-texto-tenue" />
               )}
@@ -241,6 +256,7 @@ function Cartao({ s }: { s: SolicitacaoView }) {
         codigo={s.codigo}
         liderNome={s.liderNome}
         congregacao={s.congregacao}
+        podeEncerrarSemVenda={podeGerenciar}
         itens={s.pessoas.map((p) => ({
           id: p.id,
           descricao: `${p.nome} — ${p.peca}`,
@@ -254,9 +270,10 @@ function Cartao({ s }: { s: SolicitacaoView }) {
 
 export function ListaSolicitacoes({
   solicitacoes,
+  ...permissoes
 }: {
   solicitacoes: SolicitacaoView[]
-}) {
+} & Permissoes) {
   if (solicitacoes.length === 0) {
     return (
       <div className="card-surface px-6 py-16 text-center">
@@ -271,7 +288,7 @@ export function ListaSolicitacoes({
   return (
     <div className="space-y-3">
       {solicitacoes.map((s) => (
-        <Cartao key={s.id} s={s} />
+        <Cartao key={s.id} s={s} {...permissoes} />
       ))}
     </div>
   )

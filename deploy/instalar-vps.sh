@@ -90,4 +90,4 @@ docker compose ps
 echo
 ok "Pronto: https://$DOMINIO"
 echo "Crie seu usuário com:"
-echo "  cd $DIR && docker compose exec app npm run user:create -- brito 'SUA_SENHA' Brito"
+echo "  cd $DIR && docker compose exec app npm run user:create -- <login> <Nome>   (a senha é pedida em seguida)"

@@ -1,6 +1,6 @@
 "use server"
 
-import { requireAuth } from "@/lib/auth"
+import { exigirNaAction } from "@/lib/auth"
 import { criarUploadAssinado, type UploadAssinado } from "@/lib/storage"
 
 export type UploadResult =
@@ -13,7 +13,8 @@ export async function prepararUpload(
   tipo: string,
   pasta: string
 ): Promise<UploadResult> {
-  await requireAuth()
+  const acesso = await exigirNaAction("produtos.gerenciar")
+  if (!acesso.ok) return acesso
 
   try {
     const dados = await criarUploadAssinado(nomeArquivo, tipo, pasta)

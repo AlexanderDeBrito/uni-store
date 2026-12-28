@@ -12,14 +12,17 @@ vi.mock("next/cache", () => ({
   revalidateTag: vi.fn(),
 }))
 vi.mock("next/navigation", () => import("./helpers/navegacao"))
-vi.mock("@/lib/auth", () => import("./helpers/sessao"))
+vi.mock("next/headers", () => import("./helpers/cabecalhos"))
+vi.mock("next-auth", () => import("./helpers/sessao"))
 
 // Import tardio: estes módulos carregam o PrismaClient.
 beforeEach(async () => {
   const { limparBanco } = await import("./helpers/banco")
   const { semSessao } = await import("./helpers/sessao")
+  const { definirIp } = await import("./helpers/cabecalhos")
   vi.clearAllMocks()
   semSessao()
+  definirIp("203.0.113.1")
   await limparBanco()
 })
 

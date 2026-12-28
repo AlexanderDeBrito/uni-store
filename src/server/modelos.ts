@@ -4,7 +4,7 @@ import { revalidatePath } from "next/cache"
 import { z } from "zod"
 import { Prisma } from "@prisma/client"
 import { db } from "@/lib/db"
-import { requireAuth } from "@/lib/auth"
+import { exigirNaAction } from "@/lib/auth"
 import { urlDoBucket } from "@/lib/storage"
 import type { ActionState } from "./action-state"
 
@@ -25,7 +25,8 @@ export async function criarModeloRapido(dados: {
   arquivoNome?: string
   arquivoTipo?: string
 }): Promise<ModeloCriado> {
-  await requireAuth()
+  const acesso = await exigirNaAction("produtos.gerenciar")
+  if (!acesso.ok) return acesso
 
   const nome = dados.nome.trim()
   if (!nome) return { ok: false, message: "Informe o nome do modelo." }
@@ -67,7 +68,8 @@ export async function salvarModelo(
   _prev: ActionState,
   formData: FormData
 ): Promise<ActionState> {
-  await requireAuth()
+  const acesso = await exigirNaAction("produtos.gerenciar")
+  if (!acesso.ok) return acesso
 
   const parsed = modeloSchema.safeParse({
     id: (formData.get("id") as string) || undefined,
@@ -116,7 +118,8 @@ export async function salvarModelo(
 }
 
 export async function excluirModelo(id: string): Promise<ActionState> {
-  await requireAuth()
+  const acesso = await exigirNaAction("produtos.gerenciar")
+  if (!acesso.ok) return acesso
 
   const modelo = await db.modelo.findUnique({
     where: { id },

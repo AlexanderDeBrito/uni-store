@@ -9,7 +9,8 @@ import {
   TrendingUp,
 } from "lucide-react"
 import { db } from "@/lib/db"
-import { requireAuth } from "@/lib/auth"
+import { exigir } from "@/lib/auth"
+import { pode } from "@/lib/permissoes"
 import { formatarBRL } from "@/lib/money"
 import { labelFormaPagamento } from "@/lib/constantes"
 import { Button } from "@/components/ui/button"
@@ -19,7 +20,9 @@ import { StatCard } from "@/components/layout/stat-card"
 export const metadata = { title: "Dashboard — UNI STORE" }
 
 export default async function DashboardPage() {
-  await requireAuth()
+  const { papel } = await exigir("dashboard.ver")
+
+  const veLucro = pode(papel, "lucro.ver")
 
   const agora = new Date()
   const inicioDia = new Date(agora)
@@ -53,13 +56,15 @@ export default async function DashboardPage() {
         by: ["variacaoId"],
         _sum: { quantidade: true },
       }),
-      db.pedidoProducao.findMany({
-        where: {
-          status: { in: ["ENCOMENDADO", "RECEBIDO_PARCIAL"] },
-          dataPrevisaoEntrega: { lt: agora },
-        },
-        orderBy: { dataPrevisaoEntrega: "asc" },
-      }),
+      pode(papel, "producao.ver")
+        ? db.pedidoProducao.findMany({
+            where: {
+              status: { in: ["ENCOMENDADO", "RECEBIDO_PARCIAL"] },
+              dataPrevisaoEntrega: { lt: agora },
+            },
+            orderBy: { dataPrevisaoEntrega: "asc" },
+          })
+        : [],
     ])
 
   // Modelo mais vendido: soma as quantidades de todas as variações do modelo.
@@ -140,7 +145,11 @@ export default async function DashboardPage() {
           icone={TrendingUp}
           etiqueta="Receita do mês"
           valor={formatarBRL(mes._sum.total ?? 0)}
-          detalhe={`lucro: ${formatarBRL(mes._sum.lucroTotal ?? 0)}`}
+          detalhe={
+            veLucro
+              ? `lucro: ${formatarBRL(mes._sum.lucroTotal ?? 0)}`
+              : "desde o dia 1º"
+          }
         />
         <StatCard
           icone={Package}

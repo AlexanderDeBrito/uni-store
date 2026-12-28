@@ -1,6 +1,8 @@
 import { LogOut } from "lucide-react"
-import { requireAuth } from "@/lib/auth"
+import { exigir } from "@/lib/auth"
 import { db } from "@/lib/db"
+import { montarNavegacao } from "@/lib/navegacao"
+import { pode } from "@/lib/permissoes"
 import { Button } from "@/components/ui/button"
 import { NavLinks } from "@/components/layout/nav-links"
 import { MobileMenu } from "@/components/layout/mobile-menu"
@@ -13,15 +15,18 @@ export default async function AdminLayout({
 }: {
   children: React.ReactNode
 }) {
-  const session = await requireAuth()
+  const usuario = await exigir("dashboard.ver")
+  const grupos = montarNavegacao(usuario.papel)
 
   // Badge de pedidos de produção vencidos e ainda não recebidos.
-  const alertaPedidos = await db.pedidoProducao.count({
-    where: {
-      status: { in: ["ENCOMENDADO", "RECEBIDO_PARCIAL"] },
-      dataPrevisaoEntrega: { lt: new Date() },
-    },
-  })
+  const alertaPedidos = pode(usuario.papel, "producao.ver")
+    ? await db.pedidoProducao.count({
+        where: {
+          status: { in: ["ENCOMENDADO", "RECEBIDO_PARCIAL"] },
+          dataPrevisaoEntrega: { lt: new Date() },
+        },
+      })
+    : 0
 
   return (
     <div className="flex min-h-screen w-full bg-fundo-app">
@@ -34,20 +39,17 @@ export default async function AdminLayout({
           </span>
         </div>
         <div className="flex-1 overflow-y-auto px-3 py-4">
-          <NavLinks alertaPedidos={alertaPedidos} />
+          <NavLinks grupos={grupos} alertaPedidos={alertaPedidos} />
         </div>
         <div className="border-t border-white/10 px-3 py-4">
-          <MenuUsuario
-            nome={session.user.name}
-            email={session.user.email}
-          />
+          <MenuUsuario nome={usuario.nome} email={usuario.email} />
         </div>
       </aside>
 
       <div className="flex flex-1 flex-col lg:pl-[230px]">
         {/* Header mobile */}
         <header className="sticky top-0 z-30 flex items-center gap-2 bg-sidebar px-3 py-2 text-white lg:hidden">
-          <MobileMenu alertaPedidos={alertaPedidos} />
+          <MobileMenu grupos={grupos} alertaPedidos={alertaPedidos} />
           <Marca tamanho={26} priority />
           <span className="text-sm font-semibold tracking-[0.18em]">
             UNI STORE

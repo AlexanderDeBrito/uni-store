@@ -1,7 +1,8 @@
 import Link from "next/link"
 import { ArrowLeft } from "lucide-react"
 import { db } from "@/lib/db"
-import { requireAuth } from "@/lib/auth"
+import { exigir } from "@/lib/auth"
+import { pode } from "@/lib/permissoes"
 import { formatarBRL } from "@/lib/money"
 import { descreverVariacao } from "@/lib/produto"
 import { Badge } from "@/components/ui/badge"
@@ -44,7 +45,8 @@ export default async function MovimentacoesPage({
 }: {
   searchParams: Promise<{ produto?: string }>
 }) {
-  await requireAuth()
+  const { papel } = await exigir("estoque.ver")
+  const veCusto = pode(papel, "lucro.ver")
   const { produto: produtoId } = await searchParams
 
   const [produtos, movimentacoes] = await Promise.all([
@@ -97,9 +99,11 @@ export default async function MovimentacoesPage({
                 <TableHead>Tipo</TableHead>
                 <TableHead className="hidden md:table-cell">Origem</TableHead>
                 <TableHead className="text-right">Qtd.</TableHead>
-                <TableHead className="hidden text-right sm:table-cell">
-                  Custo unit.
-                </TableHead>
+                {veCusto && (
+                  <TableHead className="hidden text-right sm:table-cell">
+                    Custo unit.
+                  </TableHead>
+                )}
                 <TableHead className="hidden lg:table-cell">
                   Observação
                 </TableHead>
@@ -109,7 +113,7 @@ export default async function MovimentacoesPage({
               {movimentacoes.length === 0 && (
                 <TableRow>
                   <TableCell
-                    colSpan={7}
+                    colSpan={veCusto ? 7 : 6}
                     className="py-10 text-center text-muted-foreground"
                   >
                     Nenhuma movimentação registrada.
@@ -142,9 +146,11 @@ export default async function MovimentacoesPage({
                       {tipo.entrada ? "+" : "−"}
                       {m.quantidade}
                     </TableCell>
-                    <TableCell className="hidden text-right text-muted-foreground sm:table-cell">
-                      {formatarBRL(m.custoUnitario)}
-                    </TableCell>
+                    {veCusto && (
+                      <TableCell className="hidden text-right text-muted-foreground sm:table-cell">
+                        {formatarBRL(m.custoUnitario)}
+                      </TableCell>
+                    )}
                     <TableCell
                       className="hidden max-w-56 truncate text-muted-foreground lg:table-cell"
                       title={m.observacao ?? undefined}

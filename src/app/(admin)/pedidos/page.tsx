@@ -6,7 +6,7 @@ import {
   Plus,
 } from "lucide-react"
 import { db } from "@/lib/db"
-import { requireAuth } from "@/lib/auth"
+import { exigir } from "@/lib/auth"
 import { storageConfigurado } from "@/lib/storage"
 import { formatarBRL } from "@/lib/money"
 import { STATUS_PEDIDO, pedidoAtrasado } from "@/lib/constantes"
@@ -45,7 +45,7 @@ function PilulaStatus({
 }
 
 export default async function PedidosPage() {
-  await requireAuth()
+  await exigir("producao.ver")
 
   const [pedidos, modelos, eventos] = await Promise.all([
     db.pedidoProducao.findMany({

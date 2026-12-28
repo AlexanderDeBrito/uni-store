@@ -1,7 +1,9 @@
 import Link from "next/link"
 import { Plus } from "lucide-react"
 import { db } from "@/lib/db"
-import { requireAuth } from "@/lib/auth"
+import { exigir } from "@/lib/auth"
+import { pode } from "@/lib/permissoes"
+import { formatarCpf, limparCpf, mascararCpf } from "@/lib/cpf"
 import { formatarBRL } from "@/lib/money"
 import { Button } from "@/components/ui/button"
 import { PageHeader } from "@/components/layout/page-header"
@@ -20,13 +22,21 @@ export default async function VendasPage({
     q?: string
   }>
 }) {
-  await requireAuth()
+  const { papel } = await exigir("vendas.ver")
   const { de, ate, forma, q } = await searchParams
 
   const dataFim = ate ? new Date(`${ate}T23:59:59.999`) : undefined
   const dataInicio = de ? new Date(`${de}T00:00:00`) : undefined
   const busca = q?.trim()
-  const buscaDigitos = busca?.replace(/\D/g, "")
+  const veCpf = pode(papel, "cpf.verCompleto")
+  const veLucro = pode(papel, "lucro.ver")
+
+  // Quem não vê o CPF inteiro só acha pelo número completo: a busca parcial
+  // permitiria descobri-lo dígito a dígito.
+  const digitos = limparCpf(busca ?? "")
+  const filtroCpf = veCpf
+    ? digitos && { contains: digitos }
+    : digitos.length === 11 && { equals: digitos }
 
   const vendas = await db.venda.findMany({
     where: {
@@ -38,9 +48,7 @@ export default async function VendasPage({
       ...(busca && {
         OR: [
           { clienteNome: { contains: busca, mode: "insensitive" as const } },
-          ...(buscaDigitos
-            ? [{ cliente: { cpf: { contains: buscaDigitos } } }]
-            : []),
+          ...(filtroCpf ? [{ cliente: { cpf: filtroCpf } }] : []),
         ],
       }),
     },
@@ -60,14 +68,16 @@ export default async function VendasPage({
     id: v.id,
     data: `${v.data.toLocaleDateString("pt-BR")} ${v.data.toLocaleTimeString("pt-BR", { hour: "2-digit", minute: "2-digit" })}`,
     clienteNome: v.clienteNome,
-    cpf: v.cliente?.cpf ?? null,
+    cpf: v.cliente?.cpf
+      ? (veCpf ? formatarCpf : mascararCpf)(v.cliente.cpf)
+      : null,
     congregacao: v.congregacao?.nome ?? null,
     setor: v.congregacao?.setor.nome ?? null,
     lider: v.liderNome,
     evento: v.evento?.nome ?? null,
     formaPagamento: v.formaPagamento,
     total: v.total,
-    lucroTotal: v.lucroTotal,
+    lucroTotal: veLucro ? v.lucroTotal : null,
     observacoes: v.observacoes,
     itens: v.itens.map((i) => ({
       descricao: `${i.variacao.produto.nome} ${i.variacao.cor} — ${i.variacao.tamanho}`,
@@ -96,7 +106,12 @@ export default async function VendasPage({
 
       <FiltrosVendas />
 
-      <VendasTabela vendas={linhas} />
+      <VendasTabela
+        vendas={linhas}
+        veLucro={veLucro}
+        podeEditar={pode(papel, "vendas.editar")}
+        podeExcluir={pode(papel, "vendas.excluir")}
+      />
     </div>
   )
 }

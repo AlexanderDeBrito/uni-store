@@ -52,7 +52,7 @@ cd /opt/uni-store
 git pull && bash deploy/vps/implantar.sh          # atualizar para a versão nova
 docker service ls --filter name=unistore          # status
 docker service logs -f unistore_loja              # logs do app
-docker exec $(docker ps -q -f name=unistore_loja.) npm run user:create -- <login> '<senha>' <Nome>
+docker exec -it $(docker ps -q -f name=unistore_loja.) npm run user:create -- <login> <Nome>   # pede a senha
 ```
 
 Trocar de domínio: aponte o registro A para o IP da VPS, mude `DOMINIO` no
@@ -74,7 +74,7 @@ serviço, ele para sem alterar nada. Depois, para trazer os dados do Supabase
 cd /opt/uni-store
 FORCAR=1 SUPABASE_DB_URL='<connection string do Session pooler>' ./deploy/migrar-banco.sh
 docker compose exec app npx tsx prisma/migrar-arquivos.ts https://<ref>.supabase.co
-docker compose exec app npm run user:create -- brito '<senha>' Brito
+docker compose exec app npm run user:create -- <login> <Nome>   # pede a senha
 ```
 
 (`FORCAR=1` porque o app já criou as tabelas vazias na instalação; o usuário
@@ -118,11 +118,12 @@ Pode rodar de novo se algo falhar; o que já foi migrado é ignorado.
 
 ### 5. Criar usuários
 ```bash
-docker compose exec app npm run user:create -- <login> '<senha>' <Nome>
+docker compose exec app npm run user:create -- <login> <Nome>
 ```
 O login pode ser um e-mail ou um nome simples (ex.: `brito`); a tela de login
-aceita os dois, sem diferenciar maiúsculas. Rodar de novo com o mesmo login
-**troca a senha**.
+aceita os dois, sem diferenciar maiúsculas. A senha é pedida em seguida, sem
+aparecer. Usuário novo nasce administrador; rodar de novo com o mesmo login
+**troca a senha**, reativa o acesso e derruba as sessões abertas dele.
 
 ### 6. Conferir e virar a chave
 - `https://SEU_DOMINIO/api/health` deve responder `{"db":"ok"}`.

@@ -1,12 +1,12 @@
 import { db } from "@/lib/db"
-import { requireAuth } from "@/lib/auth"
+import { exigir } from "@/lib/auth"
 import { PageHeader } from "@/components/layout/page-header"
 import { VendaForm } from "../venda-form"
 
 export const metadata = { title: "Nova venda — UNI STORE" }
 
 export default async function NovaVendaPage() {
-  await requireAuth()
+  await exigir("vendas.criar")
 
   const [setores, congregacoes, produtos, eventos] = await Promise.all([
     db.setor.findMany({ where: { ativo: true }, orderBy: { nome: "asc" } }),

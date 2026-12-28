@@ -1,7 +1,10 @@
 // Seed oficial do UNI STORE.
 //
 //   npm run db:seed    → garante admin + setores + congregações (não apaga nada)
-//   npm run db:reset   → ZERA o banco e semeia do zero
+//   npm run db:reset   → ZERA o banco e semeia do zero (só em banco local; ver
+//                        travas-seed.ts)
+//
+// Exige ADMIN_EMAIL e ADMIN_PASSWORD no ambiente: não há credencial padrão.
 //
 // A base de congregações/líderes vem da planilha oficial do movimento; ver
 // prisma/dados/congregacoes.ts.
@@ -9,6 +12,7 @@
 import { PrismaClient } from "@prisma/client"
 import { hash } from "bcryptjs"
 import { CONGREGACOES, SETORES } from "./dados/congregacoes"
+import { conferirReset, lerAdminDoAmbiente } from "./travas-seed"
 
 const db = new PrismaClient()
 
@@ -41,10 +45,7 @@ async function zerar() {
   console.log(`Banco zerado — ${tabelas.length} tabelas truncadas.`)
 }
 
-async function semearAdmin() {
-  const email = process.env.ADMIN_EMAIL ?? "admin@unistore.com"
-  const senha = process.env.ADMIN_PASSWORD ?? "trocar-esta-senha"
-
+async function semearAdmin({ email, senha }: { email: string; senha: string }) {
   await db.usuario.upsert({
     where: { email },
     update: {},
@@ -52,6 +53,7 @@ async function semearAdmin() {
       nome: "Administrador",
       email,
       senhaHash: await hash(senha, 10),
+      papel: "ADMIN",
     },
   })
   console.log(`Admin garantido: ${email}`)
@@ -91,18 +93,21 @@ async function semearOrganizacao() {
 }
 
 async function main() {
+  // Tudo que pode recusar vem antes de apagar qualquer coisa.
+  const admin = lerAdminDoAmbiente(process.env)
   if (RESET) {
+    conferirReset(process.argv, process.env)
     console.log("--reset: apagando TODOS os dados da aplicação...")
     await zerar()
   }
-  await semearAdmin()
+  await semearAdmin(admin)
   await semearOrganizacao()
   console.log("Seed concluído.")
 }
 
 main()
   .catch((e) => {
-    console.error(e)
+    console.error(e instanceof Error ? e.message : e)
     process.exit(1)
   })
   .finally(() => db.$disconnect())

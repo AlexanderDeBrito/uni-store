@@ -1,7 +1,8 @@
 import Link from "next/link"
 import { Boxes, History, PackagePlus, SlidersHorizontal } from "lucide-react"
 import { db } from "@/lib/db"
-import { requireAuth } from "@/lib/auth"
+import { exigir } from "@/lib/auth"
+import { pode } from "@/lib/permissoes"
 import { descreverVariacao } from "@/lib/produto"
 import { Button } from "@/components/ui/button"
 import { PageHeader } from "@/components/layout/page-header"
@@ -16,7 +17,7 @@ export default async function EstoquePage({
 }: {
   searchParams: Promise<{ produto?: string; q?: string }>
 }) {
-  await requireAuth()
+  const { papel } = await exigir("estoque.ver")
   const { produto: produtoId, q } = await searchParams
   const busca = q?.trim()
 
@@ -72,22 +73,26 @@ export default async function EstoquePage({
             >
               <History className="size-4" /> Histórico
             </Button>
-            <AjusteDialog
-              variacoes={lista}
-              trigger={
-                <Button variant="outline" className="rounded-xl">
-                  <SlidersHorizontal className="size-4" /> Ajuste
-                </Button>
-              }
-            />
-            <EntradaDialog
-              variacoes={lista}
-              trigger={
-                <Button className="rounded-xl">
-                  <PackagePlus className="size-4" /> Registrar entrada
-                </Button>
-              }
-            />
+            {pode(papel, "estoque.movimentar") && (
+              <>
+                <AjusteDialog
+                  variacoes={lista}
+                  trigger={
+                    <Button variant="outline" className="rounded-xl">
+                      <SlidersHorizontal className="size-4" /> Ajuste
+                    </Button>
+                  }
+                />
+                <EntradaDialog
+                  variacoes={lista}
+                  trigger={
+                    <Button className="rounded-xl">
+                      <PackagePlus className="size-4" /> Registrar entrada
+                    </Button>
+                  }
+                />
+              </>
+            )}
           </div>
         }
       />
