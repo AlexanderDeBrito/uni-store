@@ -12,6 +12,7 @@
 
 # testing
 /coverage
+.pgtest/
 
 # next.js
 /.next/
