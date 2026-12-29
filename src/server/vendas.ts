@@ -2,26 +2,26 @@
 
 import { revalidatePath } from "next/cache"
 import { z } from "zod"
-import type { Prisma } from "@prisma/client"
+import type { FormaPagamento, Prisma } from "@prisma/client"
 import { db } from "@/lib/db"
 import { exigirNaAction } from "@/lib/auth"
 import { limparCpf, validarCpf } from "@/lib/cpf"
+import { ErroDeNegocio } from "@/lib/erros"
+import { descreverItem } from "@/lib/estoque-preso"
+import { formatarBRL } from "@/lib/money"
 import { custoUnitarioVariacao } from "./custo"
 
 type Tx = Prisma.TransactionClient
 
-/** Rótulo do item para mensagens de erro: "Camiseta Bordô — M". */
-function descreverItem(variacao: {
-  cor: string
-  tamanho: string
-  produto: { nome: string }
-}): string {
-  const detalhe = [variacao.cor, variacao.tamanho].filter(Boolean).join(" — ")
-  return detalhe ? `${variacao.produto.nome} ${detalhe}` : variacao.produto.nome
-}
+const formaSchema = z.enum(["CARTAO", "PIX", "DINHEIRO"], {
+  message: "Selecione a forma de pagamento",
+})
 
-// Só nome do cliente, produto e forma de pagamento são obrigatórios.
+// Só nome do cliente, produto e forma de pagamento são obrigatórios. Preço não
+// entra: quem manda é o do banco.
 const vendaSchema = z.object({
+  /** Gerada ao abrir o formulário: o mesmo envio repetido vira uma venda só. */
+  chaveIdempotencia: z.uuid().optional(),
   nome: z.string().trim().min(1, "Informe o nome do cliente"),
   cpf: z
     .string()
@@ -31,15 +31,28 @@ const vendaSchema = z.object({
   congregacaoId: z.string().optional(),
   liderNome: z.string().trim().optional(),
   eventoId: z.string().optional(),
-  formaPagamento: z.enum(["CARTAO", "PIX", "DINHEIRO"], {
-    message: "Selecione a forma de pagamento",
-  }),
+  formaPagamento: formaSchema,
+  /** Quanto entrou em cada forma. Sem isto, o total vai todo na forma acima. */
+  pagamentos: z
+    .array(
+      z.object({
+        forma: formaSchema,
+        valor: z.number().int().positive("Valor de pagamento inválido"),
+      })
+    )
+    .min(1, "Informe ao menos uma forma de pagamento")
+    .optional(),
   observacoes: z.string().trim().optional(),
   itens: z
     .array(
       z.object({
-        variacaoId: z.string().min(1),
-        quantidade: z.number().int().positive(),
+        /** Item já gravado, na edição: é o que preserva o preço da época. */
+        id: z.string().optional(),
+        variacaoId: z.string().min(1, "Selecione o produto"),
+        quantidade: z
+          .number({ message: "Informe a quantidade" })
+          .int("Quantidade deve ser um número inteiro")
+          .positive("Quantidade deve ser maior que zero"),
       })
     )
     .min(1, "Adicione pelo menos um produto"),
@@ -51,112 +64,124 @@ export type VendaResult = {
   ok: boolean
   message?: string
   vendaId?: string
+  /** Este envio já tinha virado venda antes; nada foi gravado agora. */
+  repetida?: boolean
 }
 
-/**
- * Baixa o estoque e cria itens + movimentações da venda.
- * Retorna total e lucro (null se algum item ficou sem custo conhecido).
- */
-async function aplicarItens(
-  tx: Tx,
-  vendaId: string,
-  itens: VendaPayload["itens"],
-  origem: "VENDA" | "EDICAO_VENDA",
-  usuarioId: string
-): Promise<{ total: number; lucroTotal: number | null }> {
+type ItemPrecificado = {
+  variacaoId: string
+  quantidade: number
+  precoUnitario: number
+  custoUnitario: number | null
+}
+
+/** Total e lucro da venda (lucro null se algum item não tem custo conhecido). */
+function somarItens(itens: ItemPrecificado[]) {
   let total = 0
   let lucroTotal: number | null = 0
-
-  for (const item of itens) {
-    const variacao = await tx.variacao.findUnique({
-      where: { id: item.variacaoId },
-      include: { produto: true },
-    })
-    if (!variacao) throw new Error("Produto não encontrado.")
-    const rotulo = descreverItem(variacao)
-
-    // Venda direta só pode consumir o que não está preso em reservas.
-    const baixa = await tx.$executeRaw`
-      UPDATE "Variacao"
-      SET "estoqueAtual" = "estoqueAtual" - ${item.quantidade}
-      WHERE "id" = ${item.variacaoId}
-        AND "estoqueAtual" - "estoqueReservado" >= ${item.quantidade}
-    `
-    if (baixa === 0) {
-      const atual = await tx.variacao.findUnique({
-        where: { id: item.variacaoId },
-        select: { estoqueAtual: true, estoqueReservado: true },
-      })
-      const disponivel = atual
-        ? atual.estoqueAtual - atual.estoqueReservado
-        : 0
-      throw new Error(
-        `Estoque insuficiente de ${rotulo}. Disponível: ${disponivel}`
-      )
-    }
-
-    const custo = await custoUnitarioVariacao(tx, item.variacaoId)
-
-    await tx.vendaItem.create({
-      data: {
-        vendaId,
-        variacaoId: item.variacaoId,
-        quantidade: item.quantidade,
-        precoUnitario: variacao.produto.precoVenda,
-        custoUnitario: custo,
-      },
-    })
-    await tx.movimentacaoEstoque.create({
-      data: {
-        variacaoId: item.variacaoId,
-        tipo: "SAIDA",
-        origem,
-        quantidade: item.quantidade,
-        vendaId,
-        usuarioId,
-      },
-    })
-
-    total += variacao.produto.precoVenda * item.quantidade
-    if (custo === null) {
-      lucroTotal = null
-    } else if (lucroTotal !== null) {
-      lucroTotal += (variacao.produto.precoVenda - custo) * item.quantidade
+  for (const i of itens) {
+    total += i.precoUnitario * i.quantidade
+    if (i.custoUnitario === null) lucroTotal = null
+    else if (lucroTotal !== null) {
+      lucroTotal += (i.precoUnitario - i.custoUnitario) * i.quantidade
     }
   }
-
   return { total, lucroTotal }
 }
 
-/** Devolve ao estoque as quantidades dos itens atuais da venda. */
-async function reverterItens(
+/**
+ * Trava as variações sempre na mesma ordem: duas vendas com as mesmas peças em
+ * ordem trocada esperariam uma pela outra para sempre.
+ */
+async function travarVariacoes(tx: Tx, ids: string[]) {
+  await tx.$queryRaw`
+    SELECT "id" FROM "Variacao" WHERE "id" = ANY(${ids}) ORDER BY "id" FOR UPDATE
+  `
+}
+
+/** Trava a venda até o fim da transação: edições e exclusão entram em fila. */
+async function travarVenda(tx: Tx, vendaId: string) {
+  const linhas = await tx.$queryRaw<{ id: string }[]>`
+    SELECT "id" FROM "Venda" WHERE "id" = ${vendaId} FOR UPDATE
+  `
+  if (linhas.length === 0) throw new ErroDeNegocio("Venda não encontrada.")
+}
+
+/** Item novo: preço e custo de agora, só de produto à venda. */
+async function precificar(
   tx: Tx,
-  vendaId: string,
-  origem: "EDICAO_VENDA" | "EXCLUSAO_VENDA",
-  usuarioId: string
-) {
-  const itens = await tx.vendaItem.findMany({ where: { vendaId } })
-  for (const item of itens) {
-    await tx.variacao.update({
-      where: { id: item.variacaoId },
-      data: { estoqueAtual: { increment: item.quantidade } },
-    })
-    await tx.movimentacaoEstoque.create({
-      data: {
-        variacaoId: item.variacaoId,
-        tipo: "ENTRADA",
-        origem,
-        quantidade: item.quantidade,
-        vendaId: origem === "EDICAO_VENDA" ? vendaId : null,
-        observacao:
-          origem === "EXCLUSAO_VENDA"
-            ? `Devolução por exclusão da venda ${vendaId}`
-            : "Devolução por edição da venda",
-        usuarioId,
-      },
-    })
+  item: { variacaoId: string; quantidade: number }
+): Promise<ItemPrecificado> {
+  const variacao = await tx.variacao.findUnique({
+    where: { id: item.variacaoId },
+    include: { produto: true },
+  })
+  if (!variacao) throw new ErroDeNegocio("Produto não encontrado.")
+  if (!variacao.produto.ativo) {
+    throw new ErroDeNegocio(`${descreverItem(variacao)} não está mais à venda.`)
   }
-  await tx.vendaItem.deleteMany({ where: { vendaId } })
+  return {
+    variacaoId: item.variacaoId,
+    quantidade: item.quantidade,
+    precoUnitario: variacao.produto.precoVenda,
+    custoUnitario: await custoUnitarioVariacao(tx, item.variacaoId),
+  }
+}
+
+/** Baixa do estoque. Venda direta só consome o que não está preso em reservas. */
+async function baixarEstoque(tx: Tx, variacaoId: string, quantidade: number) {
+  const baixa = await tx.$executeRaw`
+    UPDATE "Variacao"
+    SET "estoqueAtual" = "estoqueAtual" - ${quantidade}
+    WHERE "id" = ${variacaoId}
+      AND "estoqueAtual" - "estoqueReservado" >= ${quantidade}
+  `
+  if (baixa > 0) return
+
+  const v = await tx.variacao.findUnique({
+    where: { id: variacaoId },
+    include: { produto: true },
+  })
+  const disponivel = v ? v.estoqueAtual - v.estoqueReservado : 0
+  throw new ErroDeNegocio(
+    `Estoque insuficiente de ${descreverItem(v)}. Disponível: ${disponivel}`
+  )
+}
+
+/** Quantidade total por variação. */
+function porVariacao(itens: { variacaoId: string; quantidade: number }[]) {
+  const mapa = new Map<string, number>()
+  for (const i of itens) {
+    mapa.set(i.variacaoId, (mapa.get(i.variacaoId) ?? 0) + i.quantidade)
+  }
+  return mapa
+}
+
+/**
+ * Pagamentos a gravar, já conferidos com o total. Sem a lista no envio, uma
+ * venda dividida mantém a divisão que tem; nas demais o total vai na forma
+ * escolhida.
+ */
+function fecharPagamentos(
+  dados: VendaPayload,
+  total: number,
+  gravados: { forma: FormaPagamento; valor: number }[] = []
+) {
+  const pagamentos =
+    dados.pagamentos ??
+    (gravados.length > 1
+      ? gravados.map(({ forma, valor }) => ({ forma, valor }))
+      : [{ forma: dados.formaPagamento, valor: total }])
+
+  const soma = pagamentos.reduce((acc, p) => acc + p.valor, 0)
+  if (soma !== total) {
+    throw new ErroDeNegocio(
+      `A soma dos pagamentos (${formatarBRL(soma)}) não fecha com o total da venda (${formatarBRL(total)}).`
+    )
+  }
+  // A forma predominante fica na venda, para a lista e o filtro.
+  const predominante = pagamentos.reduce((a, b) => (b.valor > a.valor ? b : a))
+  return { pagamentos, formaPagamento: predominante.forma }
 }
 
 /** Só mantém cadastro de cliente quando há CPF (chave do cliente recorrente). */
@@ -178,6 +203,40 @@ async function resolverCliente(tx: Tx, dados: VendaPayload) {
   })
 }
 
+function revalidarVendas() {
+  revalidatePath("/vendas")
+  revalidatePath("/estoque")
+  revalidatePath("/dashboard")
+}
+
+/** Inesperado vira mensagem genérica; o log não leva dados do comprador. */
+function falha(e: unknown, acao: string): VendaResult {
+  if (e instanceof ErroDeNegocio) return { ok: false, message: e.message }
+  const { name, code } = e as { name?: string; code?: string }
+  console.error(`[${acao}]`, name, code)
+  return {
+    ok: false,
+    message: "Não foi possível concluir. Nada foi gravado; tente novamente.",
+  }
+}
+
+/** Venda que este mesmo envio já criou, se houver. */
+async function vendaDoEnvio(chave: string | undefined): Promise<VendaResult | null> {
+  if (!chave) return null
+  const venda = await db.venda.findUnique({
+    where: { chaveIdempotencia: chave },
+    select: { id: true },
+  })
+  return (
+    venda && {
+      ok: true,
+      repetida: true,
+      vendaId: venda.id,
+      message: "Esta venda já estava registrada; nada foi duplicado.",
+    }
+  )
+}
+
 export async function criarVenda(payload: VendaPayload): Promise<VendaResult> {
   const acesso = await exigirNaAction("vendas.criar")
   if (!acesso.ok) return acesso
@@ -187,13 +246,18 @@ export async function criarVenda(payload: VendaPayload): Promise<VendaResult> {
     return { ok: false, message: parsed.error.issues[0].message }
   }
   const dados = parsed.data
+  const usuarioId = acesso.usuario.id
+
+  const anterior = await vendaDoEnvio(dados.chaveIdempotencia)
+  if (anterior) return anterior
 
   try {
     const vendaId = await db.$transaction(async (tx) => {
-      const cliente = await resolverCliente(tx, dados)
+      // Primeira escrita de propósito: com a mesma chave, o segundo envio
+      // espera aqui pelo primeiro e cai na unicidade sem ter tocado em nada.
       const venda = await tx.venda.create({
         data: {
-          clienteId: cliente?.id ?? null,
+          chaveIdempotencia: dados.chaveIdempotencia,
           clienteNome: dados.nome,
           congregacaoId: dados.congregacaoId || null,
           liderNome: dados.liderNome || null,
@@ -201,37 +265,64 @@ export async function criarVenda(payload: VendaPayload): Promise<VendaResult> {
           formaPagamento: dados.formaPagamento,
           observacoes: dados.observacoes || null,
           total: 0,
-          usuarioId: acesso.usuario.id,
+          usuarioId,
         },
       })
-      const { total, lucroTotal } = await aplicarItens(
-        tx,
-        venda.id,
-        dados.itens,
-        "VENDA",
-        acesso.usuario.id
-      )
+      const cliente = await resolverCliente(tx, dados)
+
+      await travarVariacoes(tx, dados.itens.map((i) => i.variacaoId))
+      const itens: ItemPrecificado[] = []
+      for (const item of dados.itens) {
+        const precificado = await precificar(tx, item)
+        await baixarEstoque(tx, item.variacaoId, item.quantidade)
+        await tx.vendaItem.create({
+          data: { vendaId: venda.id, ...precificado },
+        })
+        await tx.movimentacaoEstoque.create({
+          data: {
+            variacaoId: item.variacaoId,
+            tipo: "SAIDA",
+            origem: "VENDA",
+            quantidade: item.quantidade,
+            vendaId: venda.id,
+            usuarioId,
+          },
+        })
+        itens.push(precificado)
+      }
+
+      const { total, lucroTotal } = somarItens(itens)
+      const { pagamentos, formaPagamento } = fecharPagamentos(dados, total)
+      await tx.vendaPagamento.createMany({
+        data: pagamentos.map((p) => ({ vendaId: venda.id, ...p })),
+      })
       await tx.venda.update({
         where: { id: venda.id },
-        data: { total, lucroTotal },
-      })
-      // Venda direta usa uma forma só, mas grava como pagamento para manter o
-      // mesmo formato das retiradas de reserva (que podem ser divididas).
-      await tx.vendaPagamento.create({
-        data: { vendaId: venda.id, forma: dados.formaPagamento, valor: total },
+        data: {
+          clienteId: cliente?.id ?? null,
+          formaPagamento,
+          total,
+          lucroTotal,
+        },
       })
       return venda.id
     })
 
-    revalidatePath("/vendas")
-    revalidatePath("/estoque")
-    revalidatePath("/dashboard")
+    revalidarVendas()
     return { ok: true, message: "Venda registrada.", vendaId }
   } catch (e) {
-    return { ok: false, message: (e as Error).message }
+    // Dois envios ao mesmo tempo: o outro gravou primeiro, e a venda é dele.
+    return (
+      (await vendaDoEnvio(dados.chaveIdempotencia)) ?? falha(e, "criarVenda")
+    )
   }
 }
 
+/**
+ * Corrige os dados de uma venda. Item já gravado mantém preço e custo da época,
+ * inclusive se a quantidade mudar; item novo (ou com a variação trocada) entra
+ * pelo preço atual. O estoque anda só pela diferença.
+ */
 export async function editarVenda(
   vendaId: string,
   payload: VendaPayload
@@ -244,22 +335,106 @@ export async function editarVenda(
     return { ok: false, message: parsed.error.issues[0].message }
   }
   const dados = parsed.data
+  const usuarioId = acesso.usuario.id
 
   try {
     await db.$transaction(async (tx) => {
-      const venda = await tx.venda.findUnique({ where: { id: vendaId } })
-      if (!venda) throw new Error("Venda não encontrada.")
+      await travarVenda(tx, vendaId)
+      const gravados = await tx.vendaItem.findMany({ where: { vendaId } })
+      const pagamentosGravados = await tx.vendaPagamento.findMany({
+        where: { vendaId },
+      })
 
-      await reverterItens(tx, vendaId, "EDICAO_VENDA", acesso.usuario.id)
+      const idsEnviados = dados.itens.flatMap((i) => i.id ?? [])
+      if (
+        new Set(idsEnviados).size !== idsEnviados.length ||
+        idsEnviados.some((id) => !gravados.some((g) => g.id === id))
+      ) {
+        throw new ErroDeNegocio(
+          "Esta venda mudou depois que você a abriu. Recarregue a página e refaça a correção."
+        )
+      }
+
+      await travarVariacoes(
+        tx,
+        [...gravados, ...dados.itens].map((i) => i.variacaoId)
+      )
+
+      const itens: ItemPrecificado[] = []
+      const mantidos: string[] = []
+      for (const item of dados.itens) {
+        const gravado = gravados.find(
+          (g) => g.id === item.id && g.variacaoId === item.variacaoId
+        )
+        if (gravado) {
+          const { variacaoId, precoUnitario, custoUnitario } = gravado
+          const { quantidade } = item
+          mantidos.push(gravado.id)
+          if (quantidade !== gravado.quantidade) {
+            await tx.vendaItem.update({
+              where: { id: gravado.id },
+              data: { quantidade },
+            })
+          }
+          itens.push({ variacaoId, quantidade, precoUnitario, custoUnitario })
+        } else {
+          const precificado = await precificar(tx, item)
+          const novo = await tx.vendaItem.create({
+            data: { vendaId, ...precificado },
+          })
+          mantidos.push(novo.id)
+          itens.push(precificado)
+        }
+      }
+      await tx.vendaItem.deleteMany({
+        where: { vendaId, id: { notIn: mantidos } },
+      })
+
+      const antes = porVariacao(gravados)
+      const depois = porVariacao(itens)
+      for (const variacaoId of new Set([...antes.keys(), ...depois.keys()])) {
+        const diferenca =
+          (depois.get(variacaoId) ?? 0) - (antes.get(variacaoId) ?? 0)
+        if (diferenca === 0) continue
+        if (diferenca > 0) await baixarEstoque(tx, variacaoId, diferenca)
+        else {
+          await tx.variacao.update({
+            where: { id: variacaoId },
+            data: { estoqueAtual: { increment: -diferenca } },
+          })
+        }
+        await tx.movimentacaoEstoque.create({
+          data: {
+            variacaoId,
+            tipo: diferenca > 0 ? "SAIDA" : "ENTRADA",
+            origem: "EDICAO_VENDA",
+            quantidade: Math.abs(diferenca),
+            vendaId,
+            observacao:
+              diferenca > 0
+                ? "Saída por edição da venda"
+                : "Devolução por edição da venda",
+            usuarioId,
+          },
+        })
+      }
+
+      const { total, lucroTotal } = somarItens(itens)
+      const { pagamentos, formaPagamento } = fecharPagamentos(
+        dados,
+        total,
+        pagamentosGravados
+      )
+      const resumo = (lista: { forma: string; valor: number }[]) =>
+        lista.map((p) => `${p.forma}:${p.valor}`).sort().join()
+      if (resumo(pagamentos) !== resumo(pagamentosGravados)) {
+        await tx.vendaPagamento.deleteMany({ where: { vendaId } })
+        await tx.vendaPagamento.createMany({
+          data: pagamentos.map((p) => ({ vendaId, ...p })),
+        })
+      }
 
       const cliente = await resolverCliente(tx, dados)
-      const { total, lucroTotal } = await aplicarItens(
-        tx,
-        vendaId,
-        dados.itens,
-        "EDICAO_VENDA",
-        acesso.usuario.id
-      )
       await tx.venda.update({
         where: { id: vendaId },
         data: {
@@ -268,25 +443,18 @@ export async function editarVenda(
           congregacaoId: dados.congregacaoId || null,
           liderNome: dados.liderNome || null,
           eventoId: dados.eventoId || null,
-          formaPagamento: dados.formaPagamento,
+          formaPagamento,
           observacoes: dados.observacoes || null,
           total,
           lucroTotal,
         },
       })
-      // Refaz o pagamento com o novo total.
-      await tx.vendaPagamento.deleteMany({ where: { vendaId } })
-      await tx.vendaPagamento.create({
-        data: { vendaId, forma: dados.formaPagamento, valor: total },
-      })
     })
 
-    revalidatePath("/vendas")
-    revalidatePath("/estoque")
-    revalidatePath("/dashboard")
+    revalidarVendas()
     return { ok: true, message: "Venda atualizada.", vendaId }
   } catch (e) {
-    return { ok: false, message: (e as Error).message }
+    return falha(e, "editarVenda")
   }
 }
 
@@ -296,18 +464,32 @@ export async function excluirVenda(vendaId: string): Promise<VendaResult> {
 
   try {
     await db.$transaction(async (tx) => {
-      const venda = await tx.venda.findUnique({ where: { id: vendaId } })
-      if (!venda) throw new Error("Venda não encontrada.")
+      await travarVenda(tx, vendaId)
+      const itens = await tx.vendaItem.findMany({ where: { vendaId } })
+      await travarVariacoes(tx, itens.map((i) => i.variacaoId))
 
-      await reverterItens(tx, vendaId, "EXCLUSAO_VENDA", acesso.usuario.id)
+      for (const { variacaoId, quantidade } of itens) {
+        await tx.variacao.update({
+          where: { id: variacaoId },
+          data: { estoqueAtual: { increment: quantidade } },
+        })
+        await tx.movimentacaoEstoque.create({
+          data: {
+            variacaoId,
+            tipo: "ENTRADA",
+            origem: "EXCLUSAO_VENDA",
+            quantidade,
+            observacao: `Devolução por exclusão da venda ${vendaId}`,
+            usuarioId: acesso.usuario.id,
+          },
+        })
+      }
       await tx.venda.delete({ where: { id: vendaId } })
     })
 
-    revalidatePath("/vendas")
-    revalidatePath("/estoque")
-    revalidatePath("/dashboard")
+    revalidarVendas()
     return { ok: true, message: "Venda excluída e estoque devolvido." }
   } catch (e) {
-    return { ok: false, message: (e as Error).message }
+    return falha(e, "excluirVenda")
   }
 }

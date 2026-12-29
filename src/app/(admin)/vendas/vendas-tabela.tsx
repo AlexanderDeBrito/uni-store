@@ -12,27 +12,15 @@ import {
 import { Button } from "@/components/ui/button"
 import { formatarBRL } from "@/lib/money"
 import { labelFormaPagamento } from "@/lib/constantes"
+import type { VendaLinha } from "@/lib/vendas-consulta"
 import { ExcluirVendaButton } from "./excluir-venda"
 
-export type VendaLinha = {
-  id: string
-  data: string
-  clienteNome: string
-  cpf: string | null // já formatado ou mascarado pelo servidor
-  congregacao: string | null
-  setor: string | null
-  lider: string | null
-  evento: string | null
-  formaPagamento: string
-  total: number
-  lucroTotal: number | null
-  observacoes: string | null
-  itens: {
-    descricao: string
-    quantidade: number
-    precoUnitario: number
-    subtotal: number
-  }[]
+/** "Dinheiro + Pix" quando a venda foi dividida. */
+function formasUsadas(v: VendaLinha): string {
+  const formas = new Set(v.pagamentos.map((p) => p.forma))
+  if (formas.size === 0) formas.add(v.formaPagamento)
+  if (formas.size > 2) return `Dividido em ${formas.size}`
+  return [...formas].map(labelFormaPagamento).join(" + ")
 }
 
 function Campo({ rotulo, valor }: { rotulo: string; valor: string }) {
@@ -47,11 +35,13 @@ function Campo({ rotulo, valor }: { rotulo: string; valor: string }) {
 export function VendasTabela({
   vendas,
   veLucro,
+  veResponsavel,
   podeEditar,
   podeExcluir,
 }: {
   vendas: VendaLinha[]
   veLucro: boolean
+  veResponsavel: boolean
   podeEditar: boolean
   podeExcluir: boolean
 }) {
@@ -101,6 +91,14 @@ export function VendasTabela({
                 >
                   <td className="px-4 py-4 pl-6 text-sm font-medium whitespace-nowrap text-texto-tenue">
                     {v.data}
+                    {veResponsavel && v.responsavel && (
+                      <p
+                        className="max-w-36 truncate text-xs font-normal text-texto-fraco"
+                        title={`Registrada por ${v.responsavel}`}
+                      >
+                        por {v.responsavel}
+                      </p>
+                    )}
                   </td>
                   <td className="px-4 py-4">
                     <div className="flex items-center gap-2.5">
@@ -136,8 +134,8 @@ export function VendasTabela({
                       .join(", ")}
                   </td>
                   <td className="px-4 py-4">
-                    <span className="rounded-full border border-linha bg-superficie-2 px-2.5 py-1 text-xs font-semibold text-texto-medio">
-                      {labelFormaPagamento(v.formaPagamento)}
+                    <span className="rounded-full border border-linha bg-superficie-2 px-2.5 py-1 text-xs font-semibold whitespace-nowrap text-texto-medio">
+                      {formasUsadas(v)}
                     </span>
                   </td>
                   <td className="px-4 py-4 text-right text-sm font-bold text-texto-forte">
@@ -145,7 +143,7 @@ export function VendasTabela({
                   </td>
                   {veLucro && (
                     <td className="hidden px-4 py-4 text-right text-sm sm:table-cell">
-                      {v.lucroTotal === null ? (
+                      {v.lucroTotal == null ? (
                         <span className="text-neutral-300" title="Sem custo registrado">
                           n/c
                         </span>
@@ -188,7 +186,7 @@ export function VendasTabela({
         open={selecionada !== null}
         onOpenChange={(aberto) => !aberto && setSelecionada(null)}
       >
-        <DialogContent className="sm:max-w-lg">
+        <DialogContent className="max-h-[90vh] overflow-y-auto sm:max-w-lg">
           {selecionada && (
             <>
               <DialogHeader>
@@ -207,7 +205,16 @@ export function VendasTabela({
                   <Campo rotulo="Data" valor={selecionada.data} />
                   <Campo
                     rotulo="Pagamento"
-                    valor={labelFormaPagamento(selecionada.formaPagamento)}
+                    valor={
+                      selecionada.pagamentos.length > 1
+                        ? selecionada.pagamentos
+                            .map(
+                              (p) =>
+                                `${labelFormaPagamento(p.forma)} ${formatarBRL(p.valor)}`
+                            )
+                            .join(" + ")
+                        : labelFormaPagamento(selecionada.formaPagamento)
+                    }
                   />
                   <Campo
                     rotulo="Congregação"
@@ -219,6 +226,12 @@ export function VendasTabela({
                   />
                   {selecionada.lider && (
                     <Campo rotulo="Líder" valor={selecionada.lider} />
+                  )}
+                  {veResponsavel && (
+                    <Campo
+                      rotulo="Registrada por"
+                      valor={selecionada.responsavel ?? "não informado"}
+                    />
                   )}
                   {selecionada.evento && (
                     <div>
@@ -273,7 +286,7 @@ export function VendasTabela({
                         Lucro
                       </p>
                       <p className="text-lg font-semibold">
-                        {selecionada.lucroTotal === null
+                        {selecionada.lucroTotal == null
                           ? "não calculado"
                           : formatarBRL(selecionada.lucroTotal)}
                       </p>

@@ -14,14 +14,28 @@ export default async function EditarVendaPage({
   await exigir("vendas.editar")
   const { id } = await params
 
-  const [venda, setores, congregacoes, produtos, eventos] = await Promise.all([
-    db.venda.findUnique({
-      where: { id },
-      include: { cliente: true, congregacao: true, itens: true },
-    }),
+  const venda = await db.venda.findUnique({
+    where: { id },
+    include: {
+      cliente: true,
+      congregacao: true,
+      itens: true,
+      pagamentos: true,
+    },
+  })
+  if (!venda) notFound()
+
+  const [setores, congregacoes, produtos, eventos] = await Promise.all([
     db.setor.findMany({ orderBy: { nome: "asc" } }),
     db.congregacao.findMany({ orderBy: { nome: "asc" } }),
     db.produto.findMany({
+      // Fora de venda, só os que já estão nesta venda.
+      where: {
+        OR: [
+          { ativo: true },
+          { variacoes: { some: { vendaItens: { some: { vendaId: id } } } } },
+        ],
+      },
       include: { variacoes: { orderBy: [{ cor: "asc" }, { tamanho: "asc" }] } },
       orderBy: { nome: "asc" },
     }),
@@ -30,8 +44,6 @@ export default async function EditarVendaPage({
       select: { id: true, nome: true },
     }),
   ])
-
-  if (!venda) notFound()
 
   return (
     <div className="mx-auto max-w-3xl">
@@ -61,7 +73,9 @@ export default async function EditarVendaPage({
             disponivel:
               v.estoqueAtual -
               v.estoqueReservado +
-              (venda.itens.find((i) => i.variacaoId === v.id)?.quantidade ?? 0),
+              venda.itens
+                .filter((i) => i.variacaoId === v.id)
+                .reduce((acc, i) => acc + i.quantidade, 0),
           })),
         }))}
         eventos={eventos}
@@ -74,10 +88,16 @@ export default async function EditarVendaPage({
           liderNome: venda.liderNome ?? "",
           eventoId: venda.eventoId ?? "",
           formaPagamento: venda.formaPagamento,
+          pagamentos: venda.pagamentos.map((p) => ({
+            forma: p.forma,
+            valor: p.valor,
+          })),
           observacoes: venda.observacoes ?? "",
           itens: venda.itens.map((i) => ({
+            id: i.id,
             variacaoId: i.variacaoId,
             quantidade: i.quantidade,
+            precoUnitario: i.precoUnitario,
           })),
         }}
       />

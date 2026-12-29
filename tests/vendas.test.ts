@@ -1,5 +1,6 @@
+import { randomUUID } from "node:crypto"
 import { revalidatePath } from "next/cache"
-import { beforeEach, describe, expect, it } from "vitest"
+import { beforeEach, describe, expect, it, vi } from "vitest"
 import { db } from "@/lib/db"
 import {
   criarVenda,
@@ -169,6 +170,21 @@ describe("venda acima do disponível", () => {
     expect(res.ok).toBe(false)
     await esperarNadaGravado()
   })
+
+  it("na disputa simultânea pelas últimas peças, só uma venda passa", async () => {
+    const dados = payload({
+      variacaoId: produto.variacoes[0].id,
+      quantidade: 5,
+    })
+
+    const respostas = await Promise.all([criarVenda(dados), criarVenda(dados)])
+
+    expect(respostas.map((r) => r.ok).sort()).toEqual([false, true])
+    expect(respostas.find((r) => !r.ok)?.message).toContain("Disponível: 0")
+    expect(await estoques()).toEqual([0, 5, 5])
+    expect(await db.venda.count()).toBe(1)
+    expect(await saidas()).toHaveLength(1)
+  })
 })
 
 describe("sem sessão", () => {
@@ -192,6 +208,369 @@ describe("sem sessão", () => {
   })
 })
 
-describe("próximas fases", () => {
-  it.todo("idempotência: envio duplo da mesma venda registra uma só")
+describe("envio repetido", () => {
+  const dados = () => ({
+    ...payload({ variacaoId: produto.variacoes[0].id, quantidade: 2 }),
+    chaveIdempotencia: randomUUID(),
+  })
+
+  async function esperarUmaVendaSo() {
+    expect(await db.venda.count()).toBe(1)
+    expect(await db.vendaPagamento.count()).toBe(1)
+    expect(await saidas()).toHaveLength(1)
+    expect(await estoques()).toEqual([3, 5, 5])
+  }
+
+  it("um depois do outro devolve a mesma venda, sem baixar de novo", async () => {
+    const envio = dados()
+    const primeiro = await criarVenda(envio)
+    const segundo = await criarVenda(envio)
+
+    expect(primeiro).toMatchObject({ ok: true })
+    expect(primeiro.repetida).toBeUndefined()
+    expect(segundo).toMatchObject({
+      ok: true,
+      repetida: true,
+      vendaId: primeiro.vendaId,
+    })
+    await esperarUmaVendaSo()
+  })
+
+  it("ao mesmo tempo também, com CPF novo no meio", async () => {
+    const envio = { ...dados(), cpf: gerarCpf() }
+    const respostas = await Promise.all(
+      Array.from({ length: 4 }, () => criarVenda(envio))
+    )
+
+    expect(respostas.every((r) => r.ok)).toBe(true)
+    expect(new Set(respostas.map((r) => r.vendaId)).size).toBe(1)
+    expect(respostas.filter((r) => !r.repetida)).toHaveLength(1)
+    await esperarUmaVendaSo()
+  })
+
+  it("ao mesmo tempo levando a última peça, nenhum dos dois vira erro", async () => {
+    const envio = {
+      ...dados(),
+      itens: [{ variacaoId: produto.variacoes[0].id, quantidade: 5 }],
+    }
+    const respostas = await Promise.all([criarVenda(envio), criarVenda(envio)])
+    expect(respostas.map((r) => r.ok)).toEqual([true, true])
+    expect(await db.venda.count()).toBe(1)
+    expect(await estoques()).toEqual([0, 5, 5])
+  })
+
+  it("chaves diferentes são vendas diferentes; recusada não gasta a chave", async () => {
+    await criarVenda(dados())
+    await criarVenda(dados())
+    expect(await db.venda.count()).toBe(2)
+
+    const envio = dados()
+    const recusada = await criarVenda({
+      ...envio,
+      itens: [{ variacaoId: produto.variacoes[0].id, quantidade: 9 }],
+    })
+    expect(recusada.ok).toBe(false)
+    const corrigida = await criarVenda({
+      ...envio,
+      itens: [{ variacaoId: produto.variacoes[0].id, quantidade: 1 }],
+    })
+    expect(corrigida).toMatchObject({ ok: true })
+    expect(corrigida.repetida).toBeUndefined()
+    expect(await db.venda.count()).toBe(3)
+  })
 })
+
+describe("total e pagamentos", () => {
+  it("total é a soma de quantidade × preço; pagamento dividido é gravado", async () => {
+    const outro = await criarProduto({
+      usuarioId: usuario.id,
+      precoVenda: 1999,
+      variacoes: [{ cor: "", tamanho: "", quantidade: 10 }],
+    })
+    const { vendaId } = await criarVenda({
+      ...payload(
+        { variacaoId: produto.variacoes[0].id, quantidade: 2 },
+        { variacaoId: outro.variacoes[0].id, quantidade: 3 }
+      ),
+      pagamentos: [
+        { forma: "DINHEIRO", valor: 5997 },
+        { forma: "CARTAO", valor: 10000 },
+      ],
+    })
+
+    const venda = await lerVenda(vendaId)
+    expect(venda.total).toBe(2 * 5000 + 3 * 1999)
+    expect(venda.formaPagamento).toBe("CARTAO") // a maior parte
+    expect(formas(venda)).toEqual(["CARTAO:10000", "DINHEIRO:5997"])
+  })
+
+  it.each([9999, 10001])("pagamentos somando %i para 10000 são recusados", async (valor) => {
+    const res = await criarVenda({
+      ...payload({ variacaoId: produto.variacoes[0].id, quantidade: 2 }),
+      pagamentos: [{ forma: "PIX", valor }],
+    })
+    expect(res.ok).toBe(false)
+    expect(res.message).toContain("não fecha com o total")
+    expect(await db.venda.count()).toBe(0)
+    expect(await estoques()).toEqual([5, 5, 5])
+  })
+
+  it("preço adulterado no envio é ignorado: vale o do banco", async () => {
+    const adulterado = {
+      variacaoId: produto.variacoes[0].id,
+      quantidade: 1,
+      precoUnitario: 1,
+      preco: 1,
+    }
+    const res = await criarVenda({
+      ...payload(adulterado),
+      ...{ total: 1 },
+    })
+    const venda = await lerVenda(res.vendaId)
+    expect(venda.total).toBe(5000)
+    expect(venda.itens[0].precoUnitario).toBe(5000)
+
+    const pagandoMenos = await criarVenda({
+      ...payload(adulterado),
+      pagamentos: [{ forma: "PIX", valor: 1 }],
+    })
+    expect(pagandoMenos.ok).toBe(false)
+  })
+})
+
+describe("dados inválidos", () => {
+  const recusar = async (dados: VendaPayload, mensagem: string) => {
+    const res = await criarVenda(dados)
+    expect(res).toMatchObject({ ok: false, message: expect.any(String) })
+    expect(res.message).toContain(mensagem)
+    expect(await db.venda.count()).toBe(0)
+    expect(await db.cliente.count()).toBe(0)
+    expect(await estoques()).toEqual([5, 5, 5])
+  }
+  const um = () => payload({ variacaoId: produto.variacoes[0].id, quantidade: 1 })
+
+  it("nome é obrigatório", () => recusar({ ...um(), nome: "   " }, "nome"))
+
+  it("CPF é opcional, mas preenchido tem de ser válido", async () => {
+    await recusar({ ...um(), cpf: "11111111111" }, "CPF inválido")
+    expect(await criarVenda({ ...um(), cpf: "" })).toMatchObject({ ok: true })
+    expect(await db.cliente.count()).toBe(0)
+  })
+
+  it.each([0, -1, 1.5, Number.NaN])("quantidade %d", (quantidade) =>
+    recusar(
+      payload({ variacaoId: produto.variacoes[0].id, quantidade }),
+      "uantidade"
+    )
+  )
+
+  it("variação inexistente", () =>
+    recusar(
+      payload({ variacaoId: "nao-existe", quantidade: 1 }),
+      "Produto não encontrado"
+    ))
+
+  it("produto inativo", async () => {
+    await db.produto.update({
+      where: { id: produto.id },
+      data: { ativo: false },
+    })
+    await recusar(um(), "não está mais à venda")
+  })
+
+  it("erro inesperado não expõe detalhe do banco nem dados no log", async () => {
+    const log = vi.spyOn(console, "error").mockImplementation(() => {})
+    await recusar(
+      { ...um(), congregacaoId: "nao-existe" },
+      "Não foi possível concluir"
+    )
+    expect(JSON.stringify(log.mock.calls)).not.toContain("TESTE Cliente")
+    log.mockRestore()
+  })
+})
+
+describe("editar venda", () => {
+  let vendaId: string
+  let itemId: string
+
+  /** Venda de 2 Preta M a 5000, paga em dinheiro + Pix; depois o preço sobe. */
+  beforeEach(async () => {
+    const res = await criarVenda({
+      ...payload({ variacaoId: produto.variacoes[0].id, quantidade: 2 }),
+      pagamentos: [
+        { forma: "DINHEIRO", valor: 4000 },
+        { forma: "PIX", valor: 6000 },
+      ],
+    })
+    if (!res.vendaId) throw new Error("a venda de preparação falhou")
+    vendaId = res.vendaId
+    itemId = (await lerVenda(vendaId)).itens[0].id
+    await db.produto.update({
+      where: { id: produto.id },
+      data: { precoVenda: 7000 },
+    })
+  })
+
+  const gravado = (quantidade: number) => ({
+    id: itemId,
+    variacaoId: produto.variacoes[0].id,
+    quantidade,
+  })
+  const deEdicao = () =>
+    db.movimentacaoEstoque.findMany({ where: { origem: "EDICAO_VENDA" } })
+
+  it("corrigir só o nome não mexe em preço, pagamentos nem estoque", async () => {
+    const antes = await lerVenda(vendaId)
+    const res = await editarVenda(vendaId, {
+      ...payload(gravado(2)),
+      nome: "TESTE Outro Nome",
+    })
+
+    expect(res).toMatchObject({ ok: true })
+    const depois = await lerVenda(vendaId)
+    expect(depois.clienteNome).toBe("TESTE Outro Nome")
+    expect(depois.total).toBe(10000)
+    expect(depois.lucroTotal).toBe(antes.lucroTotal)
+    expect(depois.itens).toEqual(antes.itens)
+    expect(depois.pagamentos).toEqual(antes.pagamentos)
+    expect(await estoques()).toEqual([3, 5, 5])
+    expect(await deEdicao()).toHaveLength(0)
+  })
+
+  it("mudar a quantidade mantém o preço da época; item novo entra pelo atual", async () => {
+    const res = await editarVenda(vendaId, {
+      ...payload(gravado(3), {
+        variacaoId: produto.variacoes[2].id,
+        quantidade: 1,
+      }),
+      pagamentos: [
+        { forma: "DINHEIRO", valor: 4000 },
+        { forma: "PIX", valor: 18000 },
+      ],
+    })
+
+    expect(res).toMatchObject({ ok: true })
+    const venda = await lerVenda(vendaId)
+    expect(venda.total).toBe(3 * 5000 + 7000)
+    expect(venda.lucroTotal).toBe(3 * 3000 + 5000)
+    expect(
+      venda.itens.map((i) => `${i.quantidade}x${i.precoUnitario}`).sort()
+    ).toEqual(["1x7000", "3x5000"])
+    expect(formas(venda)).toEqual(["DINHEIRO:4000", "PIX:18000"])
+
+    // Só a diferença: +1 Preta M e +1 Branca M.
+    expect(await estoques()).toEqual([2, 5, 4])
+    expect(
+      (await deEdicao()).map((m) => `${m.tipo}:${m.quantidade}`)
+    ).toEqual(["SAIDA:1", "SAIDA:1"])
+  })
+
+  it("trocar a variação devolve uma, baixa a outra e usa o preço atual", async () => {
+    const res = await editarVenda(vendaId, {
+      ...payload({ ...gravado(1), variacaoId: produto.variacoes[1].id }),
+      pagamentos: [{ forma: "PIX", valor: 7000 }],
+    })
+    expect(res).toMatchObject({ ok: true })
+    expect(await estoques()).toEqual([5, 4, 5])
+    expect((await lerVenda(vendaId)).itens).toMatchObject([
+      { variacaoId: produto.variacoes[1].id, precoUnitario: 7000 },
+    ])
+  })
+
+  it("venda dividida com total novo exige informar os pagamentos", async () => {
+    const res = await editarVenda(vendaId, payload(gravado(1)))
+    expect(res.ok).toBe(false)
+    expect(res.message).toContain("não fecha com o total")
+    expect(formas(await lerVenda(vendaId))).toEqual([
+      "DINHEIRO:4000",
+      "PIX:6000",
+    ])
+    expect(await estoques()).toEqual([3, 5, 5])
+  })
+
+  it("acima do disponível é recusada e nada muda", async () => {
+    const res = await editarVenda(vendaId, payload(gravado(6)))
+    expect(res.message).toContain("Estoque insuficiente")
+    expect(await estoques()).toEqual([3, 5, 5])
+    expect((await lerVenda(vendaId)).itens[0].quantidade).toBe(2)
+  })
+
+  it("item que não é desta venda é recusado", async () => {
+    const res = await editarVenda(
+      vendaId,
+      payload({ ...gravado(2), id: "de-outra-venda" })
+    )
+    expect(res.message).toContain("mudou depois que você a abriu")
+  })
+
+  it("edições simultâneas: o estoque bate com a venda que ficou", async () => {
+    const editar = (quantidade: number) =>
+      editarVenda(vendaId, {
+        ...payload(gravado(quantidade)),
+        pagamentos: [{ forma: "PIX", valor: quantidade * 5000 }],
+      })
+    const respostas = await Promise.all([editar(1), editar(4), editar(5)])
+
+    expect(respostas.map((r) => r.ok)).toEqual([true, true, true])
+    const venda = await lerVenda(vendaId)
+    expect(venda.itens).toHaveLength(1)
+    expect(venda.pagamentos).toHaveLength(1)
+    expect(venda.pagamentos[0].valor).toBe(venda.total)
+    expect(await estoques()).toEqual([5 - venda.itens[0].quantidade, 5, 5])
+    await esperarEstoqueIgualAoHistorico()
+  })
+
+  it("exclusão devolve o estoque uma vez só, mesmo em dobro", async () => {
+    const respostas = await Promise.all([
+      excluirVenda(vendaId),
+      excluirVenda(vendaId),
+    ])
+    expect(respostas.map((r) => r.ok).sort()).toEqual([false, true])
+    expect(await db.venda.count()).toBe(0)
+    expect(await db.vendaPagamento.count()).toBe(0)
+    expect(await estoques()).toEqual([5, 5, 5])
+    await esperarEstoqueIgualAoHistorico()
+  })
+})
+
+it("vendas simultâneas com as mesmas peças em ordem trocada não se travam", async () => {
+  const [a, b] = produto.variacoes.map((v) => ({
+    variacaoId: v.id,
+    quantidade: 1,
+  }))
+  const respostas = await Promise.all([
+    criarVenda(payload(a, b)),
+    criarVenda(payload(b, a)),
+    criarVenda(payload(a, b)),
+    criarVenda(payload(b, a)),
+  ])
+  expect(respostas.map((r) => r.message)).toEqual(
+    Array(4).fill("Venda registrada.")
+  )
+  expect(await estoques()).toEqual([1, 1, 5])
+})
+
+async function lerVenda(id: string | undefined) {
+  if (!id) throw new Error("a venda não foi criada")
+  return db.venda.findUniqueOrThrow({
+    where: { id },
+    include: { itens: true, pagamentos: { orderBy: { id: "asc" } } },
+  })
+}
+
+const formas = (v: { pagamentos: { forma: string; valor: number }[] }) =>
+  v.pagamentos.map((p) => `${p.forma}:${p.valor}`).sort()
+
+/** O saldo em cache tem de ser a soma das movimentações. */
+async function esperarEstoqueIgualAoHistorico() {
+  for (const v of await db.variacao.findMany({
+    include: { movimentacoes: true },
+  })) {
+    const saldo = v.movimentacoes.reduce(
+      (acc, m) =>
+        acc + (m.tipo.includes("ENTRADA") ? m.quantidade : -m.quantidade),
+      0
+    )
+    expect(v.estoqueAtual).toBe(saldo)
+  }
+}

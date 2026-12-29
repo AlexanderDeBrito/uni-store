@@ -253,24 +253,26 @@ model Evento {
 }
 
 model Venda {
-  id             String         @id @default(cuid())
-  clienteId      String?
-  cliente        Cliente?       @relation(fields: [clienteId], references: [id])
-  clienteNome    String // sempre preenchido (único campo obrigatório do cliente)
-  congregacaoId  String?
-  congregacao    Congregacao?   @relation(fields: [congregacaoId], references: [id])
-  liderNome      String?
-  eventoId       String?
-  evento         Evento?        @relation(fields: [eventoId], references: [id], onDelete: SetNull)
-  formaPagamento FormaPagamento
-  total          Int // centavos
-  lucroTotal     Int? // centavos; null = "não calculado"
-  observacoes    String?
-  data           DateTime       @default(now())
-  usuarioId      String?
-  usuario        Usuario?       @relation(fields: [usuarioId], references: [id])
-  criadoEm       DateTime       @default(now())
-  atualizadoEm   DateTime       @updatedAt
+  id                String         @id @default(cuid())
+  // Gerada pelo formulário: o mesmo envio repetido não vira outra venda.
+  chaveIdempotencia String?        @unique
+  clienteId         String?
+  cliente           Cliente?       @relation(fields: [clienteId], references: [id])
+  clienteNome       String // sempre preenchido (único campo obrigatório do cliente)
+  congregacaoId     String?
+  congregacao       Congregacao?   @relation(fields: [congregacaoId], references: [id])
+  liderNome         String?
+  eventoId          String?
+  evento            Evento?        @relation(fields: [eventoId], references: [id], onDelete: SetNull)
+  formaPagamento    FormaPagamento
+  total             Int // centavos
+  lucroTotal        Int? // centavos; null = "não calculado"
+  observacoes       String?
+  data              DateTime       @default(now())
+  usuarioId         String?
+  usuario           Usuario?       @relation(fields: [usuarioId], references: [id])
+  criadoEm          DateTime       @default(now())
+  atualizadoEm      DateTime       @updatedAt
 
   itens         VendaItem[]
   movimentacoes MovimentacaoEstoque[]
