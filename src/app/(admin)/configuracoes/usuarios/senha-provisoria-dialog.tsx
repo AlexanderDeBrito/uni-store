@@ -2,6 +2,7 @@
 
 import { useState } from "react"
 import { Check, Copy } from "lucide-react"
+import { toast } from "sonner"
 import {
   AlertDialog,
   AlertDialogContent,
@@ -45,7 +46,9 @@ function Conteudo({
     try {
       await navigator.clipboard.writeText(senha)
     } catch {
-      return // Sem acesso à área de transferência: a senha está na tela.
+      // Sem acesso à área de transferência: a senha continua na tela.
+      toast.error("Não foi possível copiar. Selecione a senha e copie à mão.")
+      return
     }
     setCopiado(true)
     setTimeout(() => setCopiado(false), 2000)
