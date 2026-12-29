@@ -31,6 +31,9 @@ model Usuario {
 
   movimentacoes      MovimentacaoEstoque[]
   vendas             Venda[]
+  pedidosCriados     PedidoProducao[]      @relation("PedidoCriador")
+  pedidosEncerrados  PedidoProducao[]      @relation("PedidoEncerrador")
+  recebimentos       Recebimento[]
   auditoriasFeitas   AuditoriaAcesso[]     @relation("AuditoriaAutor")
   auditoriasSofridas AuditoriaAcesso[]     @relation("AuditoriaAlvo")
 }
@@ -133,6 +136,13 @@ enum UnidadeMedida {
   LITRO // convertido em porções pelo tamanho do copo
 }
 
+/// Grafia única de cada cor. "Bordô", "bordo" e "BORDÔ" têm a mesma chave.
+/// Preenchida conforme as cores são usadas; ver src/lib/cores.ts.
+model Cor {
+  chave String @id // sem acento, minúscula, espaços aparados
+  nome  String // como aparece nas telas
+}
+
 /// Item da vitrine. As cores/tamanhos e o estoque ficam nas variações.
 model Produto {
   id              String           @id @default(cuid())
@@ -196,6 +206,7 @@ enum OrigemMovimentacao {
   RETIRADA_RESERVA
   CANCELAMENTO_RESERVA
   VENDA_RESERVA // saída gerada pela retirada de uma reserva
+  ESTOQUE_INICIAL // quantidade informada ao cadastrar o produto ou a variação
 }
 
 model MovimentacaoEstoque {
@@ -212,11 +223,14 @@ model MovimentacaoEstoque {
   venda         Venda?             @relation(fields: [vendaId], references: [id], onDelete: SetNull)
   pedidoId      String?
   pedido        PedidoProducao?    @relation(fields: [pedidoId], references: [id], onDelete: SetNull)
+  recebimentoId String?
+  recebimento   Recebimento?       @relation(fields: [recebimentoId], references: [id], onDelete: SetNull)
   usuarioId     String?
   usuario       Usuario?           @relation(fields: [usuarioId], references: [id])
   criadoEm      DateTime           @default(now())
 
   @@index([variacaoId, data])
+  @@index([data])
 }
 
 enum FormaPagamento {
@@ -403,11 +417,14 @@ model VendaPagamento {
   @@index([vendaId])
 }
 
+/// Passagens permitidas em src/lib/pedidos.ts.
 enum StatusPedidoProducao {
-  ENCOMENDADO
+  ENCOMENDADO // enviado ao fornecedor
   RECEBIDO_PARCIAL
   RECEBIDO
-  CANCELADO
+  CANCELADO // só enquanto nada chegou
+  EM_PRODUCAO // o fornecedor começou a fazer
+  ENCERRADO // fechado com falta: o resto não vem mais
 }
 
 /// Pedido de fabricação enviado ao fornecedor; ao confirmar recebimento vira estoque.
@@ -420,18 +437,26 @@ model PedidoProducao {
   dataPedido          DateTime
   dataPrevisaoEntrega DateTime
   dataRecebimento     DateTime?
-  precoPorPeca        Int // centavos
+  precoPorPeca        Int // centavos; padrão dos itens sem preço próprio
   precoVendaSugerido  Int? // centavos; usado ao criar SKUs novas no recebimento
   arteUrl             String? // arte no Supabase Storage
   arteNome            String?
   arteTipo            String?
   status              StatusPedidoProducao @default(ENCOMENDADO)
   observacoes         String?
+  criadoPorId         String? // nulo nos pedidos antigos
+  criadoPor           Usuario?             @relation("PedidoCriador", fields: [criadoPorId], references: [id])
+  // Cancelamento ou encerramento com falta.
+  encerradoEm         DateTime?
+  encerradoPorId      String?
+  encerradoPor        Usuario?             @relation("PedidoEncerrador", fields: [encerradoPorId], references: [id])
+  motivoEncerramento  String?
   criadoEm            DateTime             @default(now())
   atualizadoEm        DateTime             @updatedAt
 
   itens         PedidoProducaoItem[]
   movimentacoes MovimentacaoEstoque[]
+  recebimentos  Recebimento[]
 
   @@index([status, dataPrevisaoEntrega])
 }
@@ -445,7 +470,43 @@ model PedidoProducaoItem {
   cor                String
   tamanho            String
   quantidadePedida   Int
-  quantidadeRecebida Int            @default(0)
+  quantidadeRecebida Int            @default(0) // só peças boas, as que entraram no estoque
+  precoUnitario      Int? // centavos; nulo = usa o precoPorPeca do pedido
+
+  recebimentos RecebimentoItem[]
 
   @@index([pedidoId])
+}
+
+/// Uma contagem do que chegou da fábrica. Um pedido pode ter várias.
+model Recebimento {
+  id                String         @id @default(cuid())
+  // Gerada ao abrir a contagem: o mesmo envio repetido não entra duas vezes.
+  chaveIdempotencia String         @unique
+  pedidoId          String
+  pedido            PedidoProducao @relation(fields: [pedidoId], references: [id])
+  usuarioId         String
+  usuario           Usuario        @relation(fields: [usuarioId], references: [id])
+  observacao        String?
+  criadoEm          DateTime       @default(now())
+
+  itens         RecebimentoItem[]
+  movimentacoes MovimentacaoEstoque[]
+
+  @@index([pedidoId, criadoEm])
+}
+
+model RecebimentoItem {
+  id                 String             @id @default(cuid())
+  recebimentoId      String
+  recebimento        Recebimento        @relation(fields: [recebimentoId], references: [id], onDelete: Cascade)
+  pedidoItemId       String
+  pedidoItem         PedidoProducaoItem @relation(fields: [pedidoItemId], references: [id])
+  quantidadeBoa      Int // entrou no estoque
+  quantidadeAvariada Int                @default(0) // não entra no estoque
+  motivoAvaria       String?
+  quantidadeSobra    Int                @default(0) // parte da boa que passou do pedido
+
+  @@unique([recebimentoId, pedidoItemId])
+  @@index([pedidoItemId])
 }

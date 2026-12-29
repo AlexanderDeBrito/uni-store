@@ -103,7 +103,7 @@ export async function criarProduto(opcoes: {
           data: {
             variacaoId: variacao.id,
             tipo: "ENTRADA",
-            origem: "AJUSTE_MANUAL",
+            origem: "ESTOQUE_INICIAL",
             quantidade,
             custoUnitario: custoReferencia,
             observacao: "Quantidade inicial do cadastro",

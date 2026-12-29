@@ -50,14 +50,15 @@ const ACTIONS: Record<string, Record<string, Permissao | SemPermissao>> = {
     trocarSenhaProvisoria: "TROCA_PENDENTE",
   },
   "server/modelos.ts": {
-    criarModeloRapido: "produtos.gerenciar",
     salvarModelo: "produtos.gerenciar",
     excluirModelo: "produtos.gerenciar",
   },
   "server/pedidos-producao.ts": {
     criarPedido: "producao.gerenciar",
     confirmarRecebimento: "producao.gerenciar",
+    iniciarProducao: "producao.gerenciar",
     cancelarPedido: "producao.gerenciar",
+    encerrarComFalta: "producao.gerenciar",
   },
   "server/produtos.ts": {
     criarProduto: "produtos.gerenciar",

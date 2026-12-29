@@ -2,13 +2,14 @@ import Link from "next/link"
 import { Boxes, History, PackagePlus, SlidersHorizontal } from "lucide-react"
 import { db } from "@/lib/db"
 import { exigir } from "@/lib/auth"
+import { consultarEstoque } from "@/lib/estoque-consulta"
 import { pode } from "@/lib/permissoes"
-import { descreverVariacao } from "@/lib/produto"
 import { Button } from "@/components/ui/button"
 import { PageHeader } from "@/components/layout/page-header"
 import { FiltrosEstoque } from "./filtros-estoque"
 import { EntradaDialog } from "./entrada-dialog"
 import { AjusteDialog } from "./ajuste-dialog"
+import { ReservadoDialog } from "./reservado-dialog"
 
 export const metadata = { title: "Estoque — UNI STORE" }
 
@@ -19,42 +20,20 @@ export default async function EstoquePage({
 }) {
   const { papel } = await exigir("estoque.ver")
   const { produto: produtoId, q } = await searchParams
-  const busca = q?.trim()
 
-  const [variacoes, movimentos, produtos] = await Promise.all([
-    db.variacao.findMany({
-      where: {
-        produtoId: produtoId || undefined,
-        ...(busca && {
-          produto: { nome: { contains: busca, mode: "insensitive" as const } },
-        }),
-      },
-      include: { produto: true },
-      orderBy: [{ produto: { nome: "asc" } }, { cor: "asc" }, { tamanho: "asc" }],
-    }),
-    db.movimentacaoEstoque.groupBy({
-      by: ["variacaoId", "tipo"],
-      _sum: { quantidade: true },
-    }),
+  const [linhas, produtos] = await Promise.all([
+    consultarEstoque({ produtoId, busca: q?.trim() }),
     db.produto.findMany({
       orderBy: { nome: "asc" },
       select: { id: true, nome: true },
     }),
   ])
 
-  const somas = new Map<string, { entradas: number; saidas: number }>()
-  for (const m of movimentos) {
-    const atual = somas.get(m.variacaoId) ?? { entradas: 0, saidas: 0 }
-    const qtd = m._sum.quantidade ?? 0
-    if (m.tipo === "ENTRADA" || m.tipo === "AJUSTE_ENTRADA") atual.entradas += qtd
-    else atual.saidas += qtd
-    somas.set(m.variacaoId, atual)
-  }
-
-  const lista = variacoes.map((v) => ({
-    id: v.id,
-    label: `${v.produto.nome} ${descreverVariacao(v)}`,
-    estoqueAtual: v.estoqueAtual,
+  const lista = linhas.map((l) => ({
+    id: l.id,
+    label: `${l.produto} ${l.variacao}`,
+    estoqueAtual: l.saldo,
+    reservado: l.reservado,
   }))
 
   return (
@@ -62,7 +41,7 @@ export default async function EstoquePage({
       <PageHeader
         eyebrow="Inventário"
         titulo="Estoque"
-        subtitulo="Saldo por variação, com entradas de produção e histórico completo"
+        subtitulo="Disponível = saldo − reservado. Toque no reservado para ver de onde vem."
         acao={
           <div className="flex flex-wrap gap-2">
             <Button
@@ -97,30 +76,37 @@ export default async function EstoquePage({
         }
       />
 
-      <FiltrosEstoque produtos={produtos} resultados={variacoes.length} />
+      <FiltrosEstoque produtos={produtos} resultados={linhas.length} />
 
       <div className="card-surface overflow-hidden">
         <div className="overflow-x-auto">
           <table className="w-full">
             <thead>
               <tr>
-                <th className="th-label pl-6">Produto</th>
-                <th className="th-label">Variação</th>
-                <th className="th-label hidden text-right sm:table-cell">
+                <th className="th-label pl-4 sm:pl-6">Produto</th>
+                <th className="th-label hidden sm:table-cell">Variação</th>
+                <th className="th-label hidden text-right lg:table-cell">
                   Entradas
                 </th>
-                <th className="th-label hidden text-right sm:table-cell">
+                <th className="th-label hidden text-right lg:table-cell">
                   Saídas
                 </th>
-                <th className="th-label text-right">Reservado</th>
-                <th className="th-label pr-6 text-right">Disponível</th>
+                <th className="th-label px-2 text-right sm:px-4">Saldo</th>
+                <th className="th-label px-2 text-right sm:px-4">
+                  <span className="sm:hidden">Res.</span>
+                  <span className="hidden sm:inline">Reservado</span>
+                </th>
+                <th className="th-label pr-4 pl-2 text-right sm:pr-6 sm:pl-4">
+                  <span className="sm:hidden">Disp.</span>
+                  <span className="hidden sm:inline">Disponível</span>
+                </th>
               </tr>
             </thead>
             <tbody className="divide-y divide-linha-suave">
-              {variacoes.length === 0 && (
+              {linhas.length === 0 && (
                 <tr>
                   <td
-                    colSpan={6}
+                    colSpan={7}
                     className="px-6 py-12 text-center text-sm text-texto-tenue"
                   >
                     Nenhuma variação encontrada. Cadastre produtos para
@@ -128,46 +114,50 @@ export default async function EstoquePage({
                   </td>
                 </tr>
               )}
-              {variacoes.map((v) => {
-                const s = somas.get(v.id) ?? { entradas: 0, saidas: 0 }
-                const disponivel = v.estoqueAtual - v.estoqueReservado
-                return (
-                  <tr
-                    key={v.id}
-                    className="transition-colors hover:bg-superficie-2/60"
-                  >
-                    <td className="px-4 py-4 pl-6">
-                      <div className="flex items-center gap-2.5">
-                        <span className="flex size-8 shrink-0 items-center justify-center rounded-lg bg-muted">
-                          <Boxes className="size-4 text-texto-fraco" />
-                        </span>
-                        <span className="text-sm font-medium text-texto-forte">
-                          {v.produto.nome}
-                        </span>
+              {linhas.map((l) => (
+                <tr
+                  key={l.id}
+                  className="transition-colors hover:bg-superficie-2/60"
+                >
+                  <td className="py-4 pr-2 pl-4 sm:pr-4 sm:pl-6">
+                    <div className="flex items-center gap-2.5">
+                      <span className="hidden size-8 shrink-0 items-center justify-center rounded-lg bg-muted sm:flex">
+                        <Boxes className="size-4 text-texto-fraco" />
+                      </span>
+                      <div className="text-sm">
+                        <p className="font-medium text-texto-forte">
+                          {l.produto}
+                        </p>
+                        <p className="text-texto-medio sm:hidden">
+                          {l.variacao}
+                        </p>
                       </div>
-                    </td>
-                    <td className="px-4 py-4 text-sm text-texto-medio">
-                      {descreverVariacao(v)}
-                    </td>
-                    <td className="hidden px-4 py-4 text-right text-sm text-texto-tenue sm:table-cell">
-                      {s.entradas}
-                    </td>
-                    <td className="hidden px-4 py-4 text-right text-sm text-texto-tenue sm:table-cell">
-                      {s.saidas}
-                    </td>
-                    <td className="px-4 py-4 text-right text-sm text-texto-fraco">
-                      {v.estoqueReservado > 0 ? v.estoqueReservado : "—"}
-                    </td>
-                    <td
-                      className={`px-4 py-4 pr-6 text-right text-sm font-bold ${
-                        disponivel <= 0 ? "text-destructive" : "text-texto-forte"
-                      }`}
-                    >
-                      {disponivel}
-                    </td>
-                  </tr>
-                )
-              })}
+                    </div>
+                  </td>
+                  <td className="hidden px-4 py-4 text-sm text-texto-medio sm:table-cell">
+                    {l.variacao}
+                  </td>
+                  <td className="hidden px-4 py-4 text-right text-sm text-texto-tenue tabular-nums lg:table-cell">
+                    {l.entradas}
+                  </td>
+                  <td className="hidden px-4 py-4 text-right text-sm text-texto-tenue tabular-nums lg:table-cell">
+                    {l.saidas}
+                  </td>
+                  <td className="px-2 py-4 text-right text-sm text-texto-medio tabular-nums sm:px-4">
+                    {l.saldo}
+                  </td>
+                  <td className="px-2 py-4 text-right text-sm text-texto-fraco tabular-nums sm:px-4">
+                    {l.reservado > 0 ? <ReservadoDialog linha={l} /> : "0"}
+                  </td>
+                  <td
+                    className={`py-4 pr-4 pl-2 text-right text-sm font-bold tabular-nums sm:pr-6 sm:pl-4 ${
+                      l.disponivel <= 0 ? "text-destructive" : "text-texto-forte"
+                    }`}
+                  >
+                    {l.disponivel}
+                  </td>
+                </tr>
+              ))}
             </tbody>
           </table>
         </div>

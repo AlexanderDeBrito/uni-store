@@ -191,7 +191,10 @@ export function EditarProdutoDialog({
             {usaTamanho && (
               <div className="w-24 space-y-1">
                 <span className="text-xs text-texto-tenue">Tamanho</span>
-                <NativeSelect name="tamanho" defaultValue="M">
+                <NativeSelect name="tamanho" defaultValue="" required>
+                  <option value="" disabled>
+                    —
+                  </option>
                   {TAMANHOS.map((t) => (
                     <option key={t} value={t}>
                       {t}

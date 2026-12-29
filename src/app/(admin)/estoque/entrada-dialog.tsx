@@ -1,7 +1,6 @@
 "use client"
 
-import { useActionState, useEffect, useState } from "react"
-import { toast } from "sonner"
+import { useState } from "react"
 import { Loader2 } from "lucide-react"
 import { Button } from "@/components/ui/button"
 import {
@@ -16,7 +15,8 @@ import { Input } from "@/components/ui/input"
 import { Label } from "@/components/ui/label"
 import { NativeSelect } from "@/components/ui/native-select"
 import { Textarea } from "@/components/ui/textarea"
-import { estadoInicial } from "@/server/action-state"
+import { useEnvio } from "@/components/use-envio"
+import { diaDeHoje } from "@/lib/data"
 import { registrarEntrada } from "@/server/estoque"
 
 type VariacaoOption = { id: string; label: string; estoqueAtual: number }
@@ -29,19 +29,7 @@ export function EntradaDialog({
   trigger: React.ReactElement
 }) {
   const [open, setOpen] = useState(false)
-  const [state, action, pending] = useActionState(
-    registrarEntrada,
-    estadoInicial
-  )
-
-  useEffect(() => {
-    if (state.ok && state.message) {
-      toast.success(state.message)
-      setOpen(false)
-    }
-  }, [state])
-
-  const hoje = new Date().toISOString().slice(0, 10)
+  const { onSubmit, pending, erro } = useEnvio(registrarEntrada, () => setOpen(false))
 
   return (
     <Dialog open={open} onOpenChange={setOpen}>
@@ -50,10 +38,11 @@ export function EntradaDialog({
         <DialogHeader>
           <DialogTitle>Registrar entrada de produção</DialogTitle>
           <DialogDescription>
-            Produtos recebidos da fábrica, com o custo unitário do lote.
+            Peças que chegaram sem pedido de produção, com o custo unitário do
+            lote. As de um pedido entram por Pedidos de produção.
           </DialogDescription>
         </DialogHeader>
-        <form action={action} className="space-y-4">
+        <form onSubmit={onSubmit} className="space-y-4">
           <div className="space-y-2">
             <Label htmlFor="ent-produto">Produto *</Label>
             <NativeSelect id="ent-produto" name="variacaoId" required defaultValue="">
@@ -95,7 +84,8 @@ export function EntradaDialog({
                 id="ent-data"
                 name="data"
                 type="date"
-                defaultValue={hoje}
+                defaultValue={diaDeHoje()}
+                max={diaDeHoje()}
                 required
               />
             </div>
@@ -109,9 +99,9 @@ export function EntradaDialog({
               placeholder='Ex: "Chegou da Grace"'
             />
           </div>
-          {!state.ok && state.message && (
-            <p className="text-sm font-medium text-destructive">
-              {state.message}
+          {erro && (
+            <p role="alert" className="text-sm font-medium text-destructive">
+              {erro}
             </p>
           )}
           <div className="flex justify-end gap-2">

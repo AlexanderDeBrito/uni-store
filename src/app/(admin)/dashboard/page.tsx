@@ -8,11 +8,12 @@ import {
   ShoppingCart,
   TrendingUp,
 } from "lucide-react"
+import { inicioDeHoje } from "@/lib/data"
 import { db } from "@/lib/db"
 import { exigir } from "@/lib/auth"
 import { pode } from "@/lib/permissoes"
 import { formatarBRL } from "@/lib/money"
-import { labelFormaPagamento } from "@/lib/constantes"
+import { PEDIDO_ABERTO, labelFormaPagamento } from "@/lib/constantes"
 import { Button } from "@/components/ui/button"
 import { PageHeader } from "@/components/layout/page-header"
 import { StatCard } from "@/components/layout/stat-card"
@@ -59,8 +60,8 @@ export default async function DashboardPage() {
       pode(papel, "producao.ver")
         ? db.pedidoProducao.findMany({
             where: {
-              status: { in: ["ENCOMENDADO", "RECEBIDO_PARCIAL"] },
-              dataPrevisaoEntrega: { lt: agora },
+              status: { in: PEDIDO_ABERTO },
+              dataPrevisaoEntrega: { lt: inicioDeHoje() },
             },
             orderBy: { dataPrevisaoEntrega: "asc" },
           })

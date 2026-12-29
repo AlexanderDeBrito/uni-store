@@ -1,6 +1,7 @@
 import { LogOut } from "lucide-react"
 import { exigir } from "@/lib/auth"
-import { PAPEIS } from "@/lib/constantes"
+import { PAPEIS, PEDIDO_ABERTO } from "@/lib/constantes"
+import { inicioDeHoje } from "@/lib/data"
 import { db } from "@/lib/db"
 import { montarNavegacao } from "@/lib/navegacao"
 import { pode } from "@/lib/permissoes"
@@ -28,8 +29,8 @@ export default async function AdminLayout({
   const alertaPedidos = pode(usuario.papel, "producao.ver")
     ? await db.pedidoProducao.count({
         where: {
-          status: { in: ["ENCOMENDADO", "RECEBIDO_PARCIAL"] },
-          dataPrevisaoEntrega: { lt: new Date() },
+          status: { in: PEDIDO_ABERTO },
+          dataPrevisaoEntrega: { lt: inicioDeHoje() },
         },
       })
     : 0

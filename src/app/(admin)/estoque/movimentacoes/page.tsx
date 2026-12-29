@@ -2,168 +2,169 @@ import Link from "next/link"
 import { ArrowLeft } from "lucide-react"
 import { db } from "@/lib/db"
 import { exigir } from "@/lib/auth"
-import { pode } from "@/lib/permissoes"
+import { TIPOS_MOVIMENTACAO } from "@/lib/constantes"
+import {
+  consultarMovimentacoes,
+  type FiltrosDeMovimentacao,
+} from "@/lib/estoque-consulta"
 import { formatarBRL } from "@/lib/money"
 import { descreverVariacao } from "@/lib/produto"
 import { Badge } from "@/components/ui/badge"
 import { Button } from "@/components/ui/button"
-import { Card, CardContent } from "@/components/ui/card"
-import {
-  Table,
-  TableBody,
-  TableCell,
-  TableHead,
-  TableHeader,
-  TableRow,
-} from "@/components/ui/table"
-import { FiltroProduto } from "./filtro-produto"
+import { PageHeader } from "@/components/layout/page-header"
+import { PaginacaoVendas } from "../../vendas/paginacao-vendas"
+import { FiltrosMovimentacoes } from "./filtros-movimentacoes"
 
 export const metadata = {
   title: "Histórico de movimentação — UNI STORE",
 }
 
-const LABEL_TIPO: Record<string, { label: string; entrada: boolean }> = {
-  ENTRADA: { label: "Entrada", entrada: true },
-  AJUSTE_ENTRADA: { label: "Ajuste (+)", entrada: true },
-  SAIDA: { label: "Saída", entrada: false },
-  AJUSTE_SAIDA: { label: "Ajuste (−)", entrada: false },
-}
-
-const LABEL_ORIGEM: Record<string, string> = {
-  PRODUCAO: "Produção",
-  VENDA: "Venda",
-  EDICAO_VENDA: "Edição de venda",
-  EXCLUSAO_VENDA: "Exclusão de venda",
-  AJUSTE_MANUAL: "Ajuste manual",
-  VENDA_RESERVA: "Retirada de reserva",
-  RETIRADA_RESERVA: "Retirada de reserva",
-  CANCELAMENTO_RESERVA: "Cancelamento de reserva",
-}
-
 export default async function MovimentacoesPage({
   searchParams,
 }: {
-  searchParams: Promise<{ produto?: string }>
+  searchParams: Promise<FiltrosDeMovimentacao>
 }) {
   const { papel } = await exigir("estoque.ver")
-  const veCusto = pode(papel, "lucro.ver")
-  const { produto: produtoId } = await searchParams
+  const filtros = await searchParams
 
-  const [produtos, movimentacoes] = await Promise.all([
-    db.variacao.findMany({
-      orderBy: [{ produto: { nome: "asc" } }, { cor: "asc" }, { tamanho: "asc" }],
-      include: { produto: true },
-    }),
-    db.movimentacaoEstoque.findMany({
-      where: produtoId ? { variacaoId: produtoId } : undefined,
-      include: {
-        variacao: { include: { produto: true } },
-        usuario: { select: { nome: true } },
+  const [consulta, produtos] = await Promise.all([
+    consultarMovimentacoes(papel, filtros),
+    db.produto.findMany({
+      orderBy: { nome: "asc" },
+      select: {
+        id: true,
+        nome: true,
+        variacoes: {
+          select: { id: true, cor: true, tamanho: true },
+          orderBy: [{ cor: "asc" }, { tamanho: "asc" }],
+        },
       },
-      orderBy: { criadoEm: "desc" },
-      take: 200,
     }),
   ])
+  const { linhas, quantidade, pagina, paginas, veCusto, veResponsavel } =
+    consulta
 
   return (
-    <div className="mx-auto max-w-5xl space-y-4">
-      <div className="flex flex-wrap items-center justify-between gap-2">
-        <div>
-          <h1 className="text-2xl font-bold uppercase tracking-tight lg:text-3xl">
-            Histórico de movimentação
-          </h1>
-          <p className="text-sm text-muted-foreground">
-            Últimas 200 movimentações de estoque
-          </p>
-        </div>
-        <Button variant="outline" nativeButton={false} render={<Link href="/estoque" />}>
-          <ArrowLeft className="size-4" /> Voltar ao estoque
-        </Button>
-      </div>
-
-      <FiltroProduto
-        produtos={produtos.map((p) => ({
-          id: p.id,
-          label: `${p.produto.nome} ${descreverVariacao(p)}`,
-        }))}
-        produtoSelecionado={produtoId ?? ""}
+    <div className="mx-auto max-w-7xl">
+      <PageHeader
+        eyebrow="Inventário"
+        titulo="Histórico de movimentação"
+        subtitulo={`${quantidade.toLocaleString("pt-BR")} ${quantidade === 1 ? "movimentação" : "movimentações"} no filtro atual`}
+        acao={
+          <Button
+            variant="outline"
+            className="rounded-xl"
+            nativeButton={false}
+            render={<Link href="/estoque" />}
+          >
+            <ArrowLeft className="size-4" /> Voltar ao estoque
+          </Button>
+        }
       />
 
-      <Card>
-        <CardContent className="p-0">
-          <Table>
-            <TableHeader>
-              <TableRow>
-                <TableHead>Data</TableHead>
-                <TableHead>Produto</TableHead>
-                <TableHead>Tipo</TableHead>
-                <TableHead className="hidden md:table-cell">Origem</TableHead>
-                <TableHead className="text-right">Qtd.</TableHead>
+      <FiltrosMovimentacoes
+        produtos={produtos.map((p) => ({
+          id: p.id,
+          nome: p.nome,
+          variacoes: p.variacoes.map((v) => ({
+            id: v.id,
+            nome: descreverVariacao(v),
+          })),
+        }))}
+      />
+
+      <div className="card-surface overflow-hidden">
+        <div className="overflow-x-auto">
+          <table className="w-full text-sm">
+            <thead>
+              <tr>
+                <th className="th-label pl-6">Data</th>
+                <th className="th-label">Produto</th>
+                <th className="th-label">Tipo</th>
+                <th className="th-label">Origem</th>
+                <th className="th-label text-right">Qtd.</th>
                 {veCusto && (
-                  <TableHead className="hidden text-right sm:table-cell">
-                    Custo unit.
-                  </TableHead>
+                  <th className="th-label text-right">Custo unit.</th>
                 )}
-                <TableHead className="hidden lg:table-cell">
-                  Observação
-                </TableHead>
-              </TableRow>
-            </TableHeader>
-            <TableBody>
-              {movimentacoes.length === 0 && (
-                <TableRow>
-                  <TableCell
-                    colSpan={veCusto ? 7 : 6}
-                    className="py-10 text-center text-muted-foreground"
+                {veResponsavel && <th className="th-label">Responsável</th>}
+                <th className="th-label pr-6">Observação</th>
+              </tr>
+            </thead>
+            <tbody className="divide-y divide-linha-suave">
+              {linhas.length === 0 && (
+                <tr>
+                  <td
+                    colSpan={8}
+                    className="px-6 py-12 text-center text-texto-tenue"
                   >
-                    Nenhuma movimentação registrada.
-                  </TableCell>
-                </TableRow>
+                    Nenhuma movimentação encontrada.
+                  </td>
+                </tr>
               )}
-              {movimentacoes.map((m) => {
-                const tipo = LABEL_TIPO[m.tipo]
+              {linhas.map((m) => {
+                const tipo = TIPOS_MOVIMENTACAO[m.tipo]
                 return (
-                  <TableRow key={m.id}>
-                    <TableCell className="whitespace-nowrap text-muted-foreground">
-                      {m.data.toLocaleDateString("pt-BR")}
-                    </TableCell>
-                    <TableCell className="font-medium">
-                      {m.variacao.produto.nome} {descreverVariacao(m.variacao)}
-                    </TableCell>
-                    <TableCell>
+                  <tr
+                    key={m.id}
+                    className="transition-colors hover:bg-superficie-2/60"
+                  >
+                    <td className="py-3 pr-4 pl-6 whitespace-nowrap text-texto-fraco">
+                      {m.data}
+                    </td>
+                    <td className="min-w-40 px-4 py-3 font-medium text-texto-forte">
+                      {m.descricao}
+                    </td>
+                    <td className="px-4 py-3">
                       <Badge variant={tipo.entrada ? "secondary" : "outline"}>
                         {tipo.label}
                       </Badge>
-                    </TableCell>
-                    <TableCell className="hidden text-muted-foreground md:table-cell">
-                      {LABEL_ORIGEM[m.origem] ?? m.origem}
-                    </TableCell>
-                    <TableCell
-                      className={`text-right font-medium ${
-                        tipo.entrada ? "text-foreground" : "text-muted-foreground"
+                    </td>
+                    <td className="px-4 py-3 whitespace-nowrap text-texto-medio">
+                      {m.origem}
+                    </td>
+                    <td
+                      className={`px-4 py-3 text-right font-medium whitespace-nowrap tabular-nums ${
+                        tipo.entrada ? "text-texto-forte" : "text-texto-fraco"
                       }`}
                     >
                       {tipo.entrada ? "+" : "−"}
                       {m.quantidade}
-                    </TableCell>
+                    </td>
                     {veCusto && (
-                      <TableCell className="hidden text-right text-muted-foreground sm:table-cell">
+                      <td className="px-4 py-3 text-right whitespace-nowrap text-texto-fraco tabular-nums">
                         {formatarBRL(m.custoUnitario)}
-                      </TableCell>
+                      </td>
                     )}
-                    <TableCell
-                      className="hidden max-w-56 truncate text-muted-foreground lg:table-cell"
-                      title={m.observacao ?? undefined}
-                    >
-                      {m.observacao ?? "—"}
-                    </TableCell>
-                  </TableRow>
+                    {veResponsavel && (
+                      <td className="px-4 py-3 text-texto-medio">
+                        {m.responsavel ?? "—"}
+                      </td>
+                    )}
+                    <td className="min-w-48 px-4 py-3 pr-6 text-texto-fraco">
+                      {m.pedido ? (
+                        <>
+                          <Link
+                            href={`/pedidos#${m.pedido.id}`}
+                            className="text-texto-medio underline underline-offset-4"
+                          >
+                            Pedido {m.pedido.nome}
+                          </Link>
+                          {m.pedido.recebidoEm &&
+                            ` · recebimento de ${m.pedido.recebidoEm}`}
+                        </>
+                      ) : (
+                        (m.observacao ?? "—")
+                      )}
+                    </td>
+                  </tr>
                 )
               })}
-            </TableBody>
-          </Table>
-        </CardContent>
-      </Card>
+            </tbody>
+          </table>
+        </div>
+      </div>
+
+      {paginas > 1 && <PaginacaoVendas pagina={pagina} paginas={paginas} />}
     </div>
   )
 }

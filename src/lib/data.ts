@@ -21,3 +21,22 @@ const DATA_HORA = new Intl.DateTimeFormat("pt-BR", {
 export function formatarDataHora(data: Date): string {
   return DATA_HORA.format(data)
 }
+
+/** Hoje em Brasília, como "YYYY-MM-DD" (o formato do <input type="date">). */
+export function diaDeHoje(): string {
+  return new Date().toLocaleDateString("sv-SE", {
+    timeZone: "America/Sao_Paulo",
+  })
+}
+
+/** Começo do dia de hoje, comparável com as datas gravadas por parseDataLocal. */
+export function inicioDeHoje(): Date {
+  return parseDataLocal(diaDeHoje()) as Date
+}
+
+/** Instante em que um dia "YYYY-MM-DD" passa por esta hora em Brasília. */
+export function horaDeBrasilia(dia: string, hora: string): Date | null {
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(dia)) return null
+  const data = new Date(`${dia}T${hora}-03:00`)
+  return Number.isNaN(data.getTime()) ? null : data
+}
