@@ -3,6 +3,7 @@ import { db } from "@/lib/db"
 import { exigir } from "@/lib/auth"
 import { pode } from "@/lib/permissoes"
 import { storageConfigurado } from "@/lib/storage"
+import { liberarReservasVencidas } from "@/lib/vencimentos"
 import { Button } from "@/components/ui/button"
 import { PageHeader } from "@/components/layout/page-header"
 import { ProdutosTabs } from "./tabs"
@@ -22,6 +23,7 @@ export default async function ProdutosPage({
   const veCusto = pode(papel, "lucro.ver")
   const { categoria, q } = await searchParams
   const busca = q?.trim()
+  await liberarReservasVencidas()
 
   const categoriaValida =
     categoria === "VESTUARIO" ||

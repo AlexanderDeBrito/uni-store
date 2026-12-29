@@ -1,13 +1,16 @@
 import { MarcaCompleta } from "@/components/layout/marca"
 
-/** Moldura das páginas do líder: sem menu e sem nada do sistema interno. */
+/** Moldura das páginas públicas: sem menu e sem nada do sistema interno. */
 export function MolduraPublica({
   etiqueta,
   titulo,
+  explicacao,
   children,
 }: {
   etiqueta: string
   titulo?: string
+  /** Para que serve esta página, em uma ou duas frases. */
+  explicacao?: string
   children: React.ReactNode
 }) {
   return (
@@ -22,6 +25,9 @@ export function MolduraPublica({
             <h1 className="mt-2 text-3xl font-bold text-balance break-words text-white">
               {titulo}
             </h1>
+          )}
+          {explicacao && (
+            <p className="mt-3 max-w-prose text-sm text-neutral-300">{explicacao}</p>
           )}
         </div>
         {children}

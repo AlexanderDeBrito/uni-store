@@ -8,17 +8,19 @@ Sistema de gestão de estoque, vendas e eventos para loja de vestuário jovem (U
 - **Modelos** — cadastro reutilizável com arte (PNG/JPEG/PDF); produtos referenciam o modelo, evitando erro de digitação.
 - **Produtos e Estoque** — SKU = modelo + cor + tamanho; livro-razão de movimentações; venda bloqueada sem saldo.
 - **Pedidos de produção** — encomenda à fábrica com itens por tamanho, arte, fornecedor, preço/peça e total calculado; alerta de atraso; o recebimento é contado em quantas vezes for preciso: só as peças boas entram no estoque, avaria e sobra ficam registradas, e a SKU é criada se não existir. Sem recebimento o pedido pode ser cancelado; depois disso, é encerrado com falta.
-- **Eventos** — cadastro, duplicação e **gerador de link de reserva**: escolhe quais peças ficam disponíveis (ex.: edição limitada) e até que data/hora o link aceita pedidos; depois disso ele expira sozinho.
+- **Eventos** — cadastro, duplicação e **gerador de link de reserva**: escolhe quais peças ficam disponíveis (ex.: edição limitada). O evento nasce Planejado e com os dois links (reserva e pedido do líder) fechados; cada um é publicado em **Configurar links**.
 - **Reservas** — página pública sem login com o mesmo formato da venda (multi-item), código de reserva (R-0001) e busca por nome/telefone/código.
+  - O link só aceita reserva publicado, com o evento **Ativo** e dentro do prazo. Dá para limitar as peças por telefone e as horas para retirar.
   - A reserva **segura as peças**: `disponível = estoqueAtual − estoqueReservado`, então o admin sabe quanto sobrou para vender no dia.
   - Na retirada dá para **ajustar as quantidades** (reservou 10, levou 8) e **dividir o pagamento** entre dinheiro, cartão e Pix.
   - Confirmada a retirada, o estoque baixa e uma **venda é gerada** (entra na receita e no lucro).
-  - **Inadimplente** (não veio buscar) devolve as peças ao disponível; reservas de eventos que já passaram são encerradas automaticamente.
+  - Passou do prazo de retirada, a reserva fica **Expirada**; sem prazo próprio, vale até o fim do evento e fica **Não retirada**. Nos dois casos as peças voltam ao disponível. Não há agendador: isso é aplicado ao abrir as telas e antes de cada ação que depende do estoque.
 - **Pedido do líder** — link por campanha em que o líder se identifica com a conta Google e pede pela congregação inteira, uma linha por pessoa.
   - Cada conta tem **um pedido por campanha** e pode alterá-lo até ele ser aprovado ou o prazo fechar. Entrar com o Google não cria usuário nem dá acesso ao sistema.
   - O pedido **não segura peça** nem depende do saldo: o estoque só baixa na entrega, com a venda.
   - Andamento: recebido → aprovado → em produção → pronto para retirada → entregue, ou cancelado com motivo. O líder recebe e-mail e acompanha por um link só dele.
-  - O link nasce fechado; o administrador publica e define a janela em **Eventos → Configurar link**.
+  - O link nasce fechado; o administrador publica e define a janela em **Eventos → Configurar links**.
+  - Em **Solicitações**, a tabela por modelo, cor e tamanho mostra quanto falta produzir em cada campanha e pode ser copiada para uma planilha.
 
 ## Stack
 

@@ -94,11 +94,3 @@ export async function baixarEstoque(tx: Tx, variacaoId: string, quantidade: numb
     `Estoque insuficiente de ${descreverItem(v)}. Disponível: ${disponivel}`
   )
 }
-
-/** Devolve ao disponível tudo que uma reserva em aberto prendia. */
-export async function liberarItensDaReserva(tx: Tx, reservaId: string) {
-  const itens = await tx.reservaItem.findMany({ where: { reservaId } })
-  for (const item of itens) {
-    await liberarEstoque(tx, item.variacaoId, item.quantidade)
-  }
-}

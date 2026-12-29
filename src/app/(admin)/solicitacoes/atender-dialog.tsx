@@ -164,7 +164,7 @@ export function AtenderDialog({
                 <Check className="size-5" /> Entregar {codigo}
               </DialogTitle>
               <DialogDescription>
-                {congregacao} · {liderNome} — {itens.length} peça(s), total
+                {congregacao} · {liderNome} — {itens.reduce((acc, i) => acc + i.quantidade, 0)} peça(s), total
                 estimado de {formatarBRL(total)}.
               </DialogDescription>
             </DialogHeader>

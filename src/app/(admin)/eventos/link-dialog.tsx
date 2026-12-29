@@ -15,6 +15,7 @@ import {
 import { Input } from "@/components/ui/input"
 import { Label } from "@/components/ui/label"
 import { NativeSelect } from "@/components/ui/native-select"
+import { O_QUE_E } from "@/lib/constantes"
 import { estadoInicial } from "@/server/action-state"
 import { CopiarLink } from "./copiar-link"
 import { configurarLinkReserva } from "@/server/eventos"
@@ -31,20 +32,26 @@ export function LinkDialog({
   eventoId,
   eventoNome,
   slug,
-  prazoInicial,
   dataInicioInicial,
   dataFimInicial,
   statusInicial,
+  reserva,
   pedido,
   trigger,
 }: {
   eventoId: string
   eventoNome: string
   slug: string
-  prazoInicial: string
   dataInicioInicial: string
   dataFimInicial: string
   statusInicial: string
+  /** Link de reserva; data no formato do campo, em horário de Brasília. */
+  reserva: {
+    publicada: boolean
+    prazo: string
+    maxPecas: number | null
+    expiraHoras: number | null
+  }
   /** Link do líder; datas no formato do campo, em horário de Brasília. */
   pedido: {
     publicado: boolean
@@ -75,11 +82,11 @@ export function LinkDialog({
       <DialogContent className="max-h-[90vh] overflow-y-auto sm:max-w-md">
         <DialogHeader>
           <DialogTitle className="flex items-center gap-2">
-            <Link2 className="size-5" /> Configurar link
+            <Link2 className="size-5" /> Configurar links
           </DialogTitle>
           <DialogDescription>
-            {eventoNome} — quando o evento acontece, se está aberto e até quando
-            o link aceita pedidos. As peças ficam na aba “Peças” da edição.
+            {eventoNome}: quando acontece, e a publicação e os limites de cada
+            link. As peças ficam na aba “Peças” da edição.
           </DialogDescription>
         </DialogHeader>
 
@@ -121,23 +128,75 @@ export function LinkDialog({
               <option value="ENCERRADO">Encerrado</option>
             </NativeSelect>
             <p className="text-xs text-texto-tenue">
-              Encerrado fecha o link público, mesmo dentro do prazo.
+              A reserva só abre com o evento Ativo. Encerrado fecha os dois links,
+              mesmo dentro do prazo.
             </p>
           </div>
 
-          <div className="space-y-2">
-            <Label htmlFor="link-prazo">Link de reserva disponível até</Label>
-            <Input
-              id="link-prazo"
-              name="prazoReserva"
-              type="datetime-local"
-              defaultValue={prazoInicial}
-            />
-            <p className="text-xs text-texto-tenue">
-              Vale para a reserva individual. Depois desta data e hora ela expira
-              automaticamente. Deixe em branco para não expirar.
+          <fieldset className="space-y-4 rounded-xl border border-linha p-3">
+            <legend className="px-1 text-sm font-semibold text-texto-forte">
+              Reserva de evento
+            </legend>
+            <p className="text-xs text-texto-fraco">{O_QUE_E.reserva}</p>
+            <label className="flex cursor-pointer items-start gap-3 rounded-lg bg-muted p-3">
+              <input
+                type="checkbox"
+                name="reservaPublicada"
+                defaultChecked={reserva.publicada}
+                className="mt-0.5 size-4 accent-primary"
+              />
+              <span className="text-sm">
+                <span className="font-medium text-texto-forte">
+                  Publicar o link de reserva
+                </span>
+                <span className="block text-xs text-texto-fraco">
+                  Desmarcado, ninguém consegue reservar, mesmo com o endereço.
+                </span>
+              </span>
+            </label>
+            <div className="space-y-2">
+              <Label htmlFor="link-prazo">Aceita reservas até</Label>
+              <Input
+                id="link-prazo"
+                name="prazoReserva"
+                type="datetime-local"
+                defaultValue={reserva.prazo}
+              />
+              <p className="text-xs text-texto-fraco">
+                Horário de Brasília. Em branco, aceita até o fim do evento.
+              </p>
+            </div>
+            <div className="grid gap-3 sm:grid-cols-2">
+              <div className="space-y-2">
+                <Label htmlFor="link-reserva-max">Máximo de peças por telefone</Label>
+                <Input
+                  id="link-reserva-max"
+                  name="reservaMaxPecas"
+                  type="number"
+                  inputMode="numeric"
+                  min={1}
+                  placeholder="Sem limite"
+                  defaultValue={reserva.maxPecas ?? ""}
+                />
+              </div>
+              <div className="space-y-2">
+                <Label htmlFor="link-reserva-horas">Horas para retirar</Label>
+                <Input
+                  id="link-reserva-horas"
+                  name="reservaExpiraHoras"
+                  type="number"
+                  inputMode="numeric"
+                  min={1}
+                  placeholder="Até o fim do evento"
+                  defaultValue={reserva.expiraHoras ?? ""}
+                />
+              </div>
+            </div>
+            <p className="text-xs text-texto-fraco">
+              Sem retirada no prazo, a reserva expira e as peças voltam ao estoque
+              livre. Mudar as horas vale só para as próximas reservas.
             </p>
-          </div>
+          </fieldset>
 
           <fieldset className="space-y-4 rounded-xl border border-linha p-3">
             <legend className="px-1 text-sm font-semibold text-texto-forte">
@@ -145,8 +204,7 @@ export function LinkDialog({
             </legend>
             <p className="text-xs text-texto-fraco">
               Nesta página o líder se identifica com o Google e pede pela
-              congregação inteira. O pedido não prende estoque. O link de reserva
-              individual fica no card do evento.
+              congregação inteira. {O_QUE_E.pedido}
             </p>
             <label className="flex cursor-pointer items-start gap-3 rounded-lg bg-muted p-3">
               <input

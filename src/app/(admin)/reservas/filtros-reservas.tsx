@@ -5,6 +5,7 @@ import { useRef } from "react"
 import { Search } from "lucide-react"
 import { Input } from "@/components/ui/input"
 import { NativeSelect } from "@/components/ui/native-select"
+import { STATUS_RESERVA } from "@/lib/constantes"
 
 export function FiltrosReservas({
   eventos,
@@ -58,10 +59,11 @@ export function FiltrosReservas({
         className="h-10 w-full rounded-xl bg-superficie sm:w-44"
       >
         <option value="">Todos os status</option>
-        <option value="RESERVADA">Reservada</option>
-        <option value="RETIRADA">Retirada</option>
-        <option value="INADIMPLENTE">Inadimplente</option>
-        <option value="CANCELADA">Cancelada</option>
+        {Object.entries(STATUS_RESERVA).map(([valor, rotulo]) => (
+          <option key={valor} value={valor}>
+            {rotulo}
+          </option>
+        ))}
       </NativeSelect>
     </div>
   )

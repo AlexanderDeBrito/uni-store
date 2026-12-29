@@ -12,7 +12,7 @@ import {
 } from "@/components/ui/dropdown-menu"
 import { cancelarReserva, marcarInadimplente } from "@/server/reservas"
 
-/** Ações secundárias da reserva: inadimplência e cancelamento. */
+/** Ações secundárias da reserva: não retirada e cancelamento. */
 export function AcoesReserva({
   reservaId,
   podeCancelar,
@@ -53,7 +53,7 @@ export function AcoesReserva({
       <DropdownMenuContent align="end">
         <DropdownMenuItem onClick={() => executar(marcarInadimplente)}>
           <UserX className="size-4" />
-          Não veio buscar (inadimplente)
+          Marcar como não retirada
         </DropdownMenuItem>
         {podeCancelar && (
           <DropdownMenuItem

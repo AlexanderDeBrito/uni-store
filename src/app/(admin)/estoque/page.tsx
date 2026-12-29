@@ -4,6 +4,7 @@ import { db } from "@/lib/db"
 import { exigir } from "@/lib/auth"
 import { consultarEstoque } from "@/lib/estoque-consulta"
 import { pode } from "@/lib/permissoes"
+import { liberarReservasVencidas } from "@/lib/vencimentos"
 import { Button } from "@/components/ui/button"
 import { PageHeader } from "@/components/layout/page-header"
 import { FiltrosEstoque } from "./filtros-estoque"
@@ -20,6 +21,7 @@ export default async function EstoquePage({
 }) {
   const { papel } = await exigir("estoque.ver")
   const { produto: produtoId, q } = await searchParams
+  await liberarReservasVencidas()
 
   const [linhas, produtos] = await Promise.all([
     consultarEstoque({ produtoId, busca: q?.trim() }),

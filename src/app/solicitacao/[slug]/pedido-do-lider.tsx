@@ -50,7 +50,14 @@ export function PedidoDoLider({
           type="button"
           variant="outline"
           disabled={saindo}
-          onClick={() => startTransition(() => sairDoPedido())}
+          onClick={() =>
+            startTransition(async () => {
+              await sairDoPedido()
+              // Carga nova: em computador dividido, o pedido de quem saiu não
+              // fica na memória da página para a próxima pessoa.
+              window.location.reload()
+            })
+          }
         >
           <LogOut /> Sair ou trocar de conta
         </Button>

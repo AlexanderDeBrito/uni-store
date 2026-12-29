@@ -1,5 +1,6 @@
 import { db } from "@/lib/db"
 import { exigir } from "@/lib/auth"
+import { liberarReservasVencidas } from "@/lib/vencimentos"
 import { PageHeader } from "@/components/layout/page-header"
 import { VendaForm } from "../venda-form"
 
@@ -7,6 +8,7 @@ export const metadata = { title: "Nova venda — UNI STORE" }
 
 export default async function NovaVendaPage() {
   await exigir("vendas.criar")
+  await liberarReservasVencidas()
 
   const [setores, congregacoes, produtos, eventos] = await Promise.all([
     db.setor.findMany({ where: { ativo: true }, orderBy: { nome: "asc" } }),

@@ -264,7 +264,10 @@ describe("de onde vem o reservado", () => {
       variacoes: [{ cor: "Preta", tamanho: "M", quantidade: 10 }],
     })
     const variacaoId = variacoes[0].id
-    const evento = await criarEvento([variacaoId])
+    const evento = await criarEvento([variacaoId], {
+      status: "ATIVO",
+      reservaPublicada: true,
+    })
     const congregacao = await criarCongregacao()
     semSessao()
     expect(

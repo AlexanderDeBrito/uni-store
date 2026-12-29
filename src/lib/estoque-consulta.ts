@@ -8,6 +8,7 @@ import { db } from "@/lib/db"
 import { descreverItem } from "@/lib/estoque-preso"
 import { pode } from "@/lib/permissoes"
 import { descreverVariacao } from "@/lib/produto"
+import { validadeDaReserva } from "@/lib/reservas"
 
 /** Reserva de evento segurando peças. Solicitação de líder não segura. */
 export type PecasPresas = {
@@ -31,10 +32,14 @@ export type LinhaDeEstoque = {
   presas: PecasPresas[]
 }
 
-/** O evento segura as peças até o fim do último dia dele. */
-function validadeDoEvento(evento: { dataInicio: Date; dataFim: Date | null }) {
-  const dia = (evento.dataFim ?? evento.dataInicio).toLocaleDateString("pt-BR")
-  return `até o fim do evento (${dia})`
+/** Até quando a reserva segura as peças. */
+function descreverValidade(
+  ...reserva: Parameters<typeof validadeDaReserva>
+): string {
+  const { ate, depois } = validadeDaReserva(...reserva)
+  return depois === "EXPIRADA"
+    ? `válida até ${formatarDataHora(ate)}`
+    : `até o fim do evento (${formatarDataHora(ate)})`
 }
 
 /**
@@ -79,7 +84,7 @@ export async function consultarEstoque(filtros: {
       select: {
         variacaoId: true,
         quantidade: true,
-        reserva: { select: { codigo: true, evento } },
+        reserva: { select: { codigo: true, expiraEm: true, evento } },
       },
       orderBy: { reserva: { dataReserva: "asc" } },
     }),
@@ -99,7 +104,7 @@ export async function consultarEstoque(filtros: {
       codigo: reserva.codigo,
       evento: reserva.evento.nome,
       quantidade,
-      validade: validadeDoEvento(reserva.evento),
+      validade: descreverValidade(reserva, reserva.evento),
     })
   }
   const somas = new Map<string, { entradas: number; saidas: number }>()

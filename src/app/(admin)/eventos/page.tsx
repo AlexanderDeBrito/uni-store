@@ -11,10 +11,15 @@ import { db } from "@/lib/db"
 import { exigir } from "@/lib/auth"
 import { pode } from "@/lib/permissoes"
 import { formatarBRL } from "@/lib/money"
-import { STATUS_EVENTO } from "@/lib/constantes"
-import { situacaoDaCampanha } from "@/lib/campanha"
-import { formatarDataHora, paraCampoDataHora } from "@/lib/data"
+import { O_QUE_E, STATUS_EVENTO } from "@/lib/constantes"
+import { paraCampoDataHora } from "@/lib/data"
+import {
+  linkDeReserva,
+  linkDoLider,
+  type LinkDoEvento,
+} from "@/lib/links-do-evento"
 import { descreverVariacao } from "@/lib/produto"
+import { liberarReservasVencidas } from "@/lib/vencimentos"
 import { Button } from "@/components/ui/button"
 import { PageHeader } from "@/components/layout/page-header"
 import { EventoDialog } from "./evento-dialog"
@@ -28,30 +33,40 @@ function paraInputData(data: Date | null): string {
   return data ? data.toISOString().slice(0, 10) : ""
 }
 
-/** datetime-local espera "YYYY-MM-DDTHH:mm" no horário local. */
-function paraInputDataHora(data: Date | null): string {
-  if (!data) return ""
-  const local = new Date(data.getTime() - data.getTimezoneOffset() * 60000)
-  return local.toISOString().slice(0, 16)
+const ESTADO_DO_LINK: Record<LinkDoEvento["estado"], [string, string]> = {
+  ABERTO: ["Aberto", "bg-primary text-neutral-950"],
+  FECHADO: ["Fechado", "bg-destructive/10 text-destructive"],
+  NAO_PUBLICADO: ["Não publicado", "bg-superficie text-texto-medio"],
 }
 
-/** Situação do link de pedido do líder, para o cartão do evento. */
-function descreverLinkDoLider(
-  evento: Parameters<typeof situacaoDaCampanha>[0] & object,
-  pecas: number
-): string {
-  if (!evento.pedidoPublicado) return "Pedido do líder: link não publicado"
-  const campanha = situacaoDaCampanha(evento)
-  if (!campanha.aberta) return `Pedido do líder: ${campanha.texto}`
-  if (pecas === 0) return "Pedido do líder: publicado, mas sem peças para escolher"
-  return evento.pedidoFechaEm
-    ? `Pedido do líder: aberto até ${formatarDataHora(evento.pedidoFechaEm)}`
-    : "Pedido do líder: aberto, sem prazo para fechar"
+/** Um dos links públicos do evento: situação, janela e o que falta para abrir. */
+function EstadoDoLink({
+  icone: Icone,
+  nome,
+  link,
+}: {
+  icone: typeof Ticket
+  nome: string
+  link: LinkDoEvento
+}) {
+  const [rotulo, cor] = ESTADO_DO_LINK[link.estado]
+  return (
+    <div className="rounded-xl bg-muted px-3 py-2.5">
+      <p className="flex flex-wrap items-center gap-x-2 gap-y-1 text-sm font-medium text-texto-forte">
+        <Icone className="size-4 shrink-0" /> {nome}
+        <span className={`rounded-full px-2 py-0.5 text-xs font-semibold ${cor}`}>
+          {rotulo}
+        </span>
+      </p>
+      <p className="mt-1 text-xs text-texto-medio">{link.texto}</p>
+    </div>
+  )
 }
 
 export default async function EventosPage() {
   const { papel } = await exigir("eventos.ver")
   const podeGerenciar = pode(papel, "eventos.gerenciar")
+  await liberarReservasVencidas()
 
   const [eventos, produtos] = await Promise.all([
     db.evento.findMany({
@@ -84,7 +99,7 @@ export default async function EventosPage() {
       <PageHeader
         eyebrow="Eventos"
         titulo="Eventos"
-        subtitulo="Vigílias, conferências e ações — cada um com seu link público de reserva"
+        subtitulo="Cada evento tem dois links públicos, publicados separadamente"
         acao={
           podeGerenciar && (
             <EventoDialog
@@ -98,11 +113,16 @@ export default async function EventosPage() {
         }
       />
 
+      <div className="mb-5 space-y-1 text-sm text-texto-medio">
+        <p>{O_QUE_E.reserva}</p>
+        <p>{O_QUE_E.pedido}</p>
+      </div>
+
       {eventos.length === 0 ? (
         <div className="card-surface flex flex-col items-center gap-3 py-16 text-center">
           <CalendarDays className="size-10 text-neutral-300" />
           <p className="text-sm text-texto-fraco">
-            Nenhum evento criado ainda. Crie um para gerar o link de reservas.
+            Nenhum evento criado ainda. Crie um para ter os links de reserva e de pedido.
           </p>
         </div>
       ) : (
@@ -114,10 +134,7 @@ export default async function EventosPage() {
               0
             )
             const encerrado = e.status === "ENCERRADO"
-            const linkExpirado =
-              e.prazoReserva !== null && e.prazoReserva < new Date()
-            const produtosNoLink = e.produtos.length
-            const linkDoLider = descreverLinkDoLider(e, produtosNoLink)
+            const pecasNosLinks = e.produtos.length
 
             return (
               <div key={e.id} className="card-surface p-5">
@@ -154,31 +171,18 @@ export default async function EventosPage() {
                   </div>
                 </div>
 
-                {/* Estado do link público */}
-                <div
-                  className={`mt-4 rounded-xl px-3 py-2.5 text-xs ${
-                    produtosNoLink === 0
-                      ? "bg-superficie-2 text-texto-fraco"
-                      : linkExpirado
-                        ? "bg-destructive/5 text-destructive"
-                        : "bg-muted text-texto-medio"
-                  }`}
-                >
-                  <span className="flex items-center gap-1.5 font-medium">
-                    <Link2 className="size-3.5" />
-                    {produtosNoLink === 0
-                      ? "Link sem peças configuradas — ninguém consegue reservar"
-                      : linkExpirado
-                        ? `Link expirou em ${e.prazoReserva?.toLocaleString("pt-BR", { dateStyle: "short", timeStyle: "short" })}`
-                        : e.prazoReserva
-                          ? `${produtosNoLink} peça(s) no link · aceita até ${e.prazoReserva.toLocaleString("pt-BR", { dateStyle: "short", timeStyle: "short" })}`
-                          : `${produtosNoLink} peça(s) no link · sem prazo de expiração`}
-                  </span>
+                <div className="mt-4 space-y-2">
+                  <EstadoDoLink
+                    icone={Ticket}
+                    nome="Link de reserva"
+                    link={linkDeReserva(e, pecasNosLinks)}
+                  />
+                  <EstadoDoLink
+                    icone={ClipboardList}
+                    nome="Link de pedido do líder"
+                    link={linkDoLider(e, pecasNosLinks)}
+                  />
                 </div>
-                <p className="mt-2 flex items-center gap-1.5 rounded-xl bg-muted px-3 py-2.5 text-xs font-medium text-texto-medio">
-                  <ClipboardList className="size-3.5 shrink-0" />
-                  {linkDoLider}
-                </p>
 
                 <div className="mt-4 grid grid-cols-4 gap-3 border-t border-linha-suave pt-4">
                   <div>
@@ -205,10 +209,15 @@ export default async function EventosPage() {
                       eventoId={e.id}
                       eventoNome={e.nome}
                       slug={e.slug}
-                      prazoInicial={paraInputDataHora(e.prazoReserva)}
                       dataInicioInicial={paraInputData(e.dataInicio)}
                       dataFimInicial={paraInputData(e.dataFim)}
                       statusInicial={e.status}
+                      reserva={{
+                        publicada: e.reservaPublicada,
+                        prazo: paraCampoDataHora(e.prazoReserva),
+                        maxPecas: e.reservaMaxPecas,
+                        expiraHoras: e.reservaExpiraHoras,
+                      }}
                       pedido={{
                         publicado: e.pedidoPublicado,
                         abreEm: paraCampoDataHora(e.pedidoAbreEm),
@@ -217,7 +226,7 @@ export default async function EventosPage() {
                       }}
                       trigger={
                         <Button size="sm" className="rounded-xl">
-                          <Link2 className="size-4" /> Configurar link
+                          <Link2 className="size-4" /> Configurar links
                         </Button>
                       }
                     />

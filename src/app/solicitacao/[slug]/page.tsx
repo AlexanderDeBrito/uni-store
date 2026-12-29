@@ -25,6 +25,8 @@ import { PreLogin } from "./pre-login"
 export const dynamic = "force-dynamic"
 
 const ETIQUETA = "Pedido da congregação"
+const EXPLICACAO =
+  "Aqui o líder encomenda as peças da congregação. É uma encomenda para produzir: nenhuma peça fica separada, e o pagamento é na entrega."
 
 const buscarCampanha = cache((slug: string) =>
   db.evento.findUnique({
@@ -80,7 +82,11 @@ export default async function PedidoDoLiderPage({ params }: Props) {
   const lider = await lerLider()
   if (!lider) {
     return (
-      <MolduraPublica etiqueta={ETIQUETA} titulo={evento.nome}>
+      <MolduraPublica
+        etiqueta={ETIQUETA}
+        titulo={evento.nome}
+        explicacao={EXPLICACAO}
+      >
         {campanha.aberta ? (
           <PreLogin clientId={clienteGoogle()} simulado={loginSimuladoAtivo()} />
         ) : (
@@ -119,7 +125,11 @@ export default async function PedidoDoLiderPage({ params }: Props) {
       ])
 
   return (
-    <MolduraPublica etiqueta={ETIQUETA} titulo={evento.nome}>
+    <MolduraPublica
+      etiqueta={ETIQUETA}
+      titulo={evento.nome}
+      explicacao={EXPLICACAO}
+    >
       <PedidoDoLider
         // Outra conta começa do zero, sem o que a anterior digitou.
         key={lider.sub}

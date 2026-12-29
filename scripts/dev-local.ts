@@ -29,6 +29,7 @@ async function semear(): Promise<string> {
   // Import tardio: o PrismaClient lê a DATABASE_URL ao ser carregado.
   const { db } = await import("@/lib/db")
   const { gerarHash, gerarSenhaProvisoria } = await import("@/lib/senha")
+  const { gerarProtocolo } = await import("@/lib/solicitacoes")
   const fabricas = await import("../tests/helpers/fabricas")
 
   const linhas: string[] = []
@@ -46,7 +47,11 @@ async function semear(): Promise<string> {
 
   const admin = await criarLogin("TESTE Administrador", "teste-admin", "ADMIN")
   await criarLogin("TESTE Operador", "teste-operador", "OPERADOR")
-  await fabricas.criarCongregacao() // cria o setor junto
+  // Cada congregação vem com um setor próprio.
+  const congregacoes = [
+    await fabricas.criarCongregacao(),
+    await fabricas.criarCongregacao(),
+  ]
   const produto = await fabricas.criarProduto({
     usuarioId: admin.id,
     variacoes: [
@@ -58,12 +63,66 @@ async function semear(): Promise<string> {
     produto.variacoes.map((v) => v.id),
     {
       status: "ATIVO",
+      reservaPublicada: true,
+      prazoReserva: new Date(Date.now() + 15 * DIA),
+      reservaMaxPecas: 3,
+      reservaExpiraHoras: 48,
       pedidoPublicado: true,
       pedidoAbreEm: new Date(Date.now() - DIA),
       pedidoFechaEm: new Date(Date.now() + 30 * DIA),
     }
   )
+  const [preta, branca] = produto.variacoes
+  const criarSolicitacao = (
+    n: number,
+    status: "ABERTA" | "APROVADA" | "ATENDIDA",
+    itens: { variacaoId: string; quantidade: number }[]
+  ) => {
+    const criadoEm = new Date(Date.now() - (4 - n) * DIA)
+    const entregue = status === "ATENDIDA"
+    return db.$transaction(async (tx) =>
+      tx.solicitacao.create({
+        data: {
+          codigo: await gerarProtocolo(tx),
+          eventoId: evento.id,
+          congregacaoId: congregacoes[n % 2].id,
+          liderNome: `TESTE Líder Seed ${n}`,
+          googleSub: `teste-seed-${n}`,
+          solicitanteNome: `TESTE Líder Seed ${n}`,
+          solicitanteEmail: `teste-seed-${n}@exemplo.test`,
+          formaPagamento: "PIX",
+          status,
+          criadoEm,
+          aprovadoEm: status === "ABERTA" ? null : criadoEm,
+          entregueEm: entregue ? new Date() : null,
+          itens: {
+            create: itens.map((item, i) => ({
+              ...item,
+              pessoaNome: `TESTE Pessoa ${n}.${i + 1}`,
+              precoUnitario: produto.precoVenda,
+              quantidadeEntregue: entregue ? item.quantidade : null,
+            })),
+          },
+          historico: {
+            create: {
+              autor: "SISTEMA",
+              descricao: "TESTE Criada pelo dev:local",
+              statusPara: status,
+            },
+          },
+        },
+      })
+    )
+  }
+  await criarSolicitacao(1, "ATENDIDA", [{ variacaoId: preta.id, quantidade: 2 }])
+  await criarSolicitacao(2, "APROVADA", [
+    { variacaoId: preta.id, quantidade: 4 },
+    { variacaoId: branca.id, quantidade: 1 },
+  ])
+  await criarSolicitacao(3, "ABERTA", [{ variacaoId: branca.id, quantidade: 6 }])
+
   linhas.push(
+    `RESERVA DE EVENTO (sem senha)\n  http://localhost:${PORTA}/r/${evento.slug}\n`,
     `PEDIDO DO LÍDER (sem senha)\n  http://localhost:${PORTA}/solicitacao/${evento.slug}\n`
   )
   await db.$disconnect()

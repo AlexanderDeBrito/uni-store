@@ -1,6 +1,7 @@
 "use client"
 
 import { useState, useTransition } from "react"
+import Link from "next/link"
 import { toast } from "sonner"
 import {
   Ban,
@@ -19,6 +20,7 @@ import { Button } from "@/components/ui/button"
 import { formatarBRL } from "@/lib/money"
 import { cn } from "@/lib/utils"
 import { STATUS_SOLICITACAO, podeMudarStatus } from "@/lib/solicitacao-status"
+import type { SolicitacaoView } from "@/lib/solicitacoes-consulta"
 import type { ActionState } from "@/server/action-state"
 import {
   aprovarSolicitacao,
@@ -27,44 +29,6 @@ import {
 } from "@/server/solicitacoes"
 import { AtenderDialog } from "./atender-dialog"
 import { CancelarDialog } from "./cancelar-dialog"
-
-export type SolicitacaoView = {
-  id: string
-  codigo: string
-  status: StatusSolicitacao
-  evento: string
-  congregacao: string
-  setor: string
-  liderNome: string
-  liderTelefone: string | null
-  /** Conta Google de quem enviou; vazio nas antigas, de link anônimo. */
-  solicitante: { nome: string; email: string } | null
-  formaPagamento: string | null
-  alteracoesLider: number
-  pedidoProducao: string | null
-  historico: { id: string; quando: string; quem: string; descricao: string }[]
-  emails: {
-    id: string
-    assunto: string
-    destinatario: string
-    status: StatusEmail
-    tentativas: number
-    erro: string | null
-    quando: string
-  }[]
-  observacoes: string | null
-  criadoEm: string
-  totalPecas: number
-  totalPessoas: number
-  valor: number
-  pessoas: {
-    id: string
-    nome: string
-    peca: string
-    quantidade: number
-    precoUnitario: number
-  }[]
-}
 
 const COR_STATUS: Record<StatusSolicitacao, string> = {
   ABERTA: "bg-primary text-neutral-950",
@@ -154,6 +118,10 @@ function Cartao({
             </span>
             <span className="mt-0.5 block truncate text-xs text-texto-fraco">
               {s.setor} · {s.evento} · {s.criadoEm}
+            </span>
+            <span className="mt-0.5 block text-xs break-words text-texto-fraco">
+              {s.producao && `Produção: ${s.producao} · `}
+              {s.pagamento}
             </span>
           </span>
           <ChevronDown
@@ -255,15 +223,33 @@ function Cartao({
             <div>
               <dt className="text-texto-fraco">Pagamento pretendido</dt>
               <dd className="text-texto-forte">
-                {s.formaPagamento ?? "Não informado"}
+                {s.pagamentoPretendido ?? "Não informado"}
               </dd>
             </div>
-            {s.pedidoProducao && (
-              <div className="min-w-0">
-                <dt className="text-texto-fraco">Pedido de produção</dt>
-                <dd className="break-words text-texto-forte">{s.pedidoProducao}</dd>
-              </div>
-            )}
+            <div className="min-w-0">
+              <dt className="text-texto-fraco">Pagamento feito</dt>
+              <dd className="break-words text-texto-forte">{s.pagamento}</dd>
+            </div>
+            <div className="min-w-0">
+              <dt className="text-texto-fraco">Pedido de produção</dt>
+              <dd className="break-words text-texto-forte">
+                {s.producao ?? "Não entrou em nenhum"}
+              </dd>
+            </div>
+            <div className="min-w-0">
+              <dt className="text-texto-fraco">Venda da entrega</dt>
+              <dd className="break-words text-texto-forte">
+                {s.venda?.texto ?? "Nenhuma"}
+                {s.venda?.editarEm && (
+                  <Link
+                    href={s.venda.editarEm}
+                    className="ml-2 underline underline-offset-4"
+                  >
+                    Abrir venda
+                  </Link>
+                )}
+              </dd>
+            </div>
           </dl>
 
           {s.observacoes && (
@@ -402,16 +388,20 @@ function Cartao({
 
 export function ListaSolicitacoes({
   solicitacoes,
+  filtrou,
   ...permissoes
 }: {
   solicitacoes: SolicitacaoView[]
+  /** Muda o texto do vazio: nada no filtro ou nenhum pedido ainda. */
+  filtrou: boolean
 } & Permissoes) {
   if (solicitacoes.length === 0) {
     return (
       <div className="card-surface px-6 py-16 text-center">
         <p className="text-sm text-texto-tenue">
-          Nenhuma solicitação ainda. Envie o link da solicitação aos líderes pela
-          tela de Eventos.
+          {filtrou
+            ? "Nenhuma solicitação neste filtro. Mude a busca ou limpe os filtros."
+            : "Nenhuma solicitação ainda. Publique o link de pedido na tela de Eventos e envie aos líderes."}
         </p>
       </div>
     )

@@ -1,10 +1,19 @@
+import Link from "next/link"
 import { Check, Package, Ticket } from "lucide-react"
+import type { StatusReserva } from "@prisma/client"
 import { db } from "@/lib/db"
 import { exigir } from "@/lib/auth"
 import { pode } from "@/lib/permissoes"
 import { formatarBRL } from "@/lib/money"
-import { STATUS_RESERVA, labelFormaPagamento } from "@/lib/constantes"
+import {
+  O_QUE_E,
+  STATUS_RESERVA,
+  labelFormaPagamento,
+} from "@/lib/constantes"
+import { formatarDataHora } from "@/lib/data"
 import { descreverVariacao } from "@/lib/produto"
+import { validadeDaReserva } from "@/lib/reservas"
+import { descreverPagamentos } from "@/lib/solicitacoes-consulta"
 import { Button } from "@/components/ui/button"
 import { PageHeader } from "@/components/layout/page-header"
 import { StatCard } from "@/components/layout/stat-card"
@@ -15,10 +24,11 @@ import { RetiradaDialog } from "./retirada-dialog"
 
 export const metadata = { title: "Reservas — UNI STORE" }
 
-const ESTILO_STATUS: Record<string, string> = {
+const ESTILO_STATUS: Record<StatusReserva, string> = {
   RETIRADA: "bg-neutral-900 text-white",
   CANCELADA: "bg-muted text-texto-tenue",
   INADIMPLENTE: "bg-destructive/10 text-destructive",
+  EXPIRADA: "bg-destructive/10 text-destructive",
   RESERVADA: "border border-linha bg-superficie-2 text-texto-medio",
 }
 
@@ -30,8 +40,10 @@ export default async function ReservasPage({
   const { papel } = await exigir("reservas.ver")
   const podeOperar = pode(papel, "reservas.operar")
   const podeGerenciar = pode(papel, "reservas.gerenciar")
+  const veVenda = pode(papel, "vendas.ver")
+  const editaVenda = pode(papel, "vendas.editar")
 
-  // Reservas de eventos que já passaram voltam ao estoque automaticamente.
+  // As que passaram da validade são encerradas aqui e devolvem as peças.
   await liberarReservasVencidas()
 
   const { q, evento, status } = await searchParams
@@ -42,11 +54,8 @@ export default async function ReservasPage({
       where: {
         eventoId: evento || undefined,
         status:
-          status === "RESERVADA" ||
-          status === "RETIRADA" ||
-          status === "CANCELADA" ||
-          status === "INADIMPLENTE"
-            ? status
+          status && Object.hasOwn(STATUS_RESERVA, status)
+            ? (status as StatusReserva)
             : undefined,
         ...(busca && {
           OR: [
@@ -58,7 +67,14 @@ export default async function ReservasPage({
       },
       include: {
         itens: { include: { variacao: { include: { produto: true } } } },
-        evento: { select: { nome: true } },
+        evento: { select: { nome: true, dataInicio: true, dataFim: true } },
+        venda: {
+          select: {
+            id: true,
+            total: true,
+            pagamentos: { orderBy: { valor: "desc" } },
+          },
+        },
         congregacao: { select: { nome: true } },
       },
       orderBy: { dataReserva: "desc" },
@@ -86,7 +102,7 @@ export default async function ReservasPage({
       <PageHeader
         eyebrow="Eventos"
         titulo="Reservas"
-        subtitulo="Pedidos feitos pelo link público — separe as peças e confirme a retirada"
+        subtitulo={O_QUE_E.reserva}
       />
 
       <div className="mb-6 grid grid-cols-1 gap-5 sm:grid-cols-3">
@@ -133,8 +149,8 @@ export default async function ReservasPage({
                   <td colSpan={7} className="px-6 py-12 text-center">
                     <Ticket className="mx-auto mb-2 size-8 text-neutral-300" />
                     <p className="text-sm text-texto-tenue">
-                      {busca
-                        ? "Nenhuma reserva encontrada para essa busca."
+                      {busca || evento || status
+                        ? "Nenhuma reserva neste filtro."
                         : "Nenhuma reserva registrada ainda."}
                     </p>
                   </td>
@@ -152,7 +168,7 @@ export default async function ReservasPage({
                     className="transition-colors hover:bg-superficie-2/60"
                   >
                     <td className="px-4 py-4 pl-6">
-                      <span className="rounded-lg bg-neutral-900 px-2.5 py-1 font-mono text-xs font-bold text-white">
+                      <span className="rounded-lg bg-neutral-900 px-2.5 py-1 font-mono text-xs font-bold whitespace-nowrap text-white">
                         {r.codigo}
                       </span>
                     </td>
@@ -196,10 +212,22 @@ export default async function ReservasPage({
                     </td>
                     <td className="px-4 py-4">
                       <span
-                        className={`rounded-full px-2.5 py-1 text-xs font-semibold ${ESTILO_STATUS[r.status]}`}
+                        className={`rounded-full px-2.5 py-1 text-xs font-semibold whitespace-nowrap ${ESTILO_STATUS[r.status]}`}
                       >
-                        {STATUS_RESERVA[r.status as keyof typeof STATUS_RESERVA]}
+                        {STATUS_RESERVA[r.status]}
                       </span>
+                      <p className="mt-1.5 min-w-40 text-xs text-texto-fraco">
+                        {r.status === "RESERVADA" &&
+                          `Aguardando retirada e pagamento, válida até ${formatarDataHora(validadeDaReserva(r, r.evento).ate)}`}
+                        {r.status === "RETIRADA" &&
+                          r.dataRetirada &&
+                          `Em ${formatarDataHora(r.dataRetirada)}`}
+                        {r.status === "EXPIRADA" &&
+                          r.expiraEm &&
+                          `Venceu em ${formatarDataHora(r.expiraEm)}. `}
+                        {r.encerradaEm &&
+                          `Peças devolvidas em ${formatarDataHora(r.encerradaEm)}`}
+                      </p>
                     </td>
                     <td className="px-4 py-4 pr-6 text-right">
                       {r.status === "RESERVADA" && podeOperar && (
@@ -230,10 +258,27 @@ export default async function ReservasPage({
                           />
                         </div>
                       )}
-                      {r.status === "RETIRADA" && r.dataRetirada && (
-                        <span className="text-xs text-texto-tenue">
-                          {r.dataRetirada.toLocaleDateString("pt-BR")}
-                        </span>
+                      {r.status === "RETIRADA" && veVenda && (
+                        <div className="text-xs text-texto-fraco">
+                          {r.venda ? (
+                            <>
+                              <p className="font-medium text-texto-forte">
+                                Venda de {formatarBRL(r.venda.total)}
+                              </p>
+                              <p>{descreverPagamentos(r.venda.pagamentos)}</p>
+                              {editaVenda && (
+                                <Link
+                                  href={`/vendas/${r.venda.id}/editar`}
+                                  className="underline underline-offset-4"
+                                >
+                                  Abrir venda
+                                </Link>
+                              )}
+                            </>
+                          ) : (
+                            "Sem venda vinculada"
+                          )}
+                        </div>
                       )}
                     </td>
                   </tr>

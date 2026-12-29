@@ -13,6 +13,7 @@ import {
   travarVariacoes,
 } from "@/lib/estoque-preso"
 import { formatarBRL } from "@/lib/money"
+import { liberarReservasVencidas } from "@/lib/vencimentos"
 import { custoUnitarioVariacao } from "./custo"
 
 type Tx = Prisma.TransactionClient
@@ -226,6 +227,7 @@ export async function criarVenda(payload: VendaPayload): Promise<VendaResult> {
   if (anterior) return anterior
 
   try {
+    await liberarReservasVencidas()
     const vendaId = await db.$transaction(async (tx) => {
       // Primeira escrita de propósito: com a mesma chave, o segundo envio
       // espera aqui pelo primeiro e cai na unicidade sem ter tocado em nada.
@@ -312,6 +314,7 @@ export async function editarVenda(
   const usuarioId = acesso.usuario.id
 
   try {
+    await liberarReservasVencidas()
     await db.$transaction(async (tx) => {
       await travarVenda(tx, vendaId)
       const gravados = await tx.vendaItem.findMany({ where: { vendaId } })

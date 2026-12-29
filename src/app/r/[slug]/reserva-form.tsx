@@ -11,7 +11,7 @@ import { NativeSelect } from "@/components/ui/native-select"
 import { Textarea } from "@/components/ui/textarea"
 import { formatarBRL } from "@/lib/money"
 import { FORMAS_PAGAMENTO } from "@/lib/constantes"
-import { criarReserva } from "@/server/reservas"
+import { criarReserva, type ReservaResult } from "@/server/reservas"
 
 export type ProdutoDisponivel = {
   id: string
@@ -24,17 +24,20 @@ type ItemForm = { produtoId: string; quantidade: number }
 
 export function ReservaForm({
   eventoId,
+  maximoDePecas,
   produtos,
   setores,
   congregacoes,
 }: {
   eventoId: string
+  /** Teto por telefone, somando reservas em aberto; quem confere é o servidor. */
+  maximoDePecas: number | null
   produtos: ProdutoDisponivel[]
   setores: { id: string; nome: string }[]
   congregacoes: { id: string; nome: string; setorId: string }[]
 }) {
   const [pending, startTransition] = useTransition()
-  const [codigo, setCodigo] = useState<string | null>(null)
+  const [reserva, setReserva] = useState<ReservaResult["reserva"]>()
 
   const [nome, setNome] = useState("")
   const [telefone, setTelefone] = useState("")
@@ -72,11 +75,15 @@ export function ReservaForm({
     return somaDoProduto > p.disponivel
   })
 
+  const pecas = itens.reduce((acc, i) => acc + (i.produtoId ? i.quantidade : 0), 0)
+  const passouDoMaximo = maximoDePecas !== null && pecas > maximoDePecas
+
   const podeEnviar =
     nome.trim().length > 0 &&
     telefone.trim().length >= 8 &&
     itens.some((i) => i.produtoId) &&
-    !excedeu
+    !excedeu &&
+    !passouDoMaximo
 
   function atualizarItem(index: number, patch: Partial<ItemForm>) {
     setItens((prev) =>
@@ -86,28 +93,32 @@ export function ReservaForm({
 
   function enviar() {
     startTransition(async () => {
-      const res = await criarReserva({
-        eventoId,
-        nome: nome.trim(),
-        telefone: telefone.trim(),
-        cpf: cpf.trim() || undefined,
-        congregacaoId: congregacaoId || undefined,
-        formaPagamento: formaPagamento
-          ? (formaPagamento as "CARTAO" | "PIX" | "DINHEIRO")
-          : undefined,
-        observacoes: observacoes.trim() || undefined,
-        itens: itens
-          .filter((i) => i.produtoId)
-          .map((i) => ({ variacaoId: i.produtoId, quantidade: i.quantidade })),
-      })
-      if (res.ok && res.codigo) setCodigo(res.codigo)
-      else toast.error(res.message)
+      try {
+        const res = await criarReserva({
+          eventoId,
+          nome: nome.trim(),
+          telefone: telefone.trim(),
+          cpf: cpf.trim() || undefined,
+          congregacaoId: congregacaoId || undefined,
+          formaPagamento: formaPagamento
+            ? (formaPagamento as "CARTAO" | "PIX" | "DINHEIRO")
+            : undefined,
+          observacoes: observacoes.trim() || undefined,
+          itens: itens
+            .filter((i) => i.produtoId)
+            .map((i) => ({ variacaoId: i.produtoId, quantidade: i.quantidade })),
+        })
+        if (res.ok && res.reserva) setReserva(res.reserva)
+        else toast.error(res.message)
+      } catch {
+        toast.error("Sem resposta do sistema. Confira a sua internet.")
+      }
     })
   }
 
-  if (codigo) {
+  if (reserva) {
     const mensagem = encodeURIComponent(
-      `Minha reserva na UNI STORE está confirmada! Código: ${codigo}`
+      `Minha reserva na UNI STORE está confirmada! Código: ${reserva.codigo}. Retirar e pagar até ${reserva.validaAte}.`
     )
     return (
       <div className="rounded-2xl bg-white p-8 text-center">
@@ -119,11 +130,14 @@ export function ReservaForm({
           Guarde seu código e apresente na retirada:
         </p>
         <p className="my-5 rounded-xl bg-neutral-950 py-4 font-mono text-3xl font-bold tracking-widest text-white">
-          {codigo}
+          {reserva.codigo}
         </p>
-        <p className="mb-5 text-sm text-neutral-600">
-          Suas peças ficam separadas. Total a pagar na retirada:{" "}
-          <strong>{formatarBRL(total)}</strong>
+        <p className="text-sm text-neutral-700">
+          Válida até <strong>{reserva.validaAte}</strong> (horário de Brasília).
+          Sem retirada até lá, as peças voltam para a venda.
+        </p>
+        <p className="mt-2 mb-5 text-sm text-neutral-700">
+          Total a pagar na retirada: <strong>{formatarBRL(reserva.total)}</strong>
         </p>
         <a
           href={`https://wa.me/?text=${mensagem}`}
@@ -283,6 +297,16 @@ export function ReservaForm({
         >
           <Plus className="size-4" /> Adicionar peça
         </Button>
+        {maximoDePecas !== null && (
+          <p
+            className={
+              passouDoMaximo ? "text-sm text-destructive" : "text-sm text-neutral-600"
+            }
+          >
+            Máximo de {maximoDePecas} peça(s) por telefone, somando as reservas em
+            aberto.
+          </p>
+        )}
       </div>
 
       <div className="space-y-2">

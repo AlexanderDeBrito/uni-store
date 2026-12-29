@@ -8,6 +8,7 @@ import { exigirNaAction } from "@/lib/auth"
 import { parseBRL } from "@/lib/money"
 import { diaDeHoje, horaDeBrasilia } from "@/lib/data"
 import { ErroDeNegocio, mensagemDeFalha } from "@/lib/erros"
+import { liberarReservasVencidas } from "@/lib/vencimentos"
 import type { ActionState } from "./action-state"
 
 type Tx = Prisma.TransactionClient
@@ -126,6 +127,7 @@ export async function registrarAjuste(
   const { variacaoId, tipo, quantidade, observacao } = parsed.data
 
   try {
+    await liberarReservasVencidas()
     await db.$transaction(async (tx) => {
       if (tipo === "AJUSTE_SAIDA") {
         // A condição vai no próprio UPDATE: dois ajustes juntos não passam os dois.

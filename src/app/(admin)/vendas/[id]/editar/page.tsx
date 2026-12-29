@@ -1,6 +1,7 @@
 import { notFound } from "next/navigation"
 import { db } from "@/lib/db"
 import { exigir } from "@/lib/auth"
+import { liberarReservasVencidas } from "@/lib/vencimentos"
 import { PageHeader } from "@/components/layout/page-header"
 import { VendaForm } from "../../venda-form"
 
@@ -13,6 +14,7 @@ export default async function EditarVendaPage({
 }) {
   await exigir("vendas.editar")
   const { id } = await params
+  await liberarReservasVencidas()
 
   const venda = await db.venda.findUnique({
     where: { id },

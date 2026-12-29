@@ -92,8 +92,8 @@ export function EventoDialog({
           <Label htmlFor="ev-inicio">Data de início *</Label>
           <Input id="ev-inicio" name="dataInicio" type="date" required />
           <p className="text-xs text-texto-tenue">
-            Depois de criado, as datas e o status ficam em “Configurar link”. O
-            link de pedido do líder nasce fechado: é lá que você publica.
+            O evento nasce Planejado, com os dois links fechados. Datas, status e
+            publicação ficam em “Configurar links”.
           </p>
         </div>
       )}
@@ -102,7 +102,7 @@ export function EventoDialog({
 
   const pecas = (
     <div className="space-y-2">
-      <Label>Peças disponíveis no link</Label>
+      <Label>Peças disponíveis nos links</Label>
       <div className="max-h-64 space-y-1 overflow-y-auto rounded-xl border border-linha p-2">
         {produtos.length === 0 && (
           <p className="p-3 text-sm text-texto-tenue">
@@ -161,8 +161,8 @@ export function EventoDialog({
           <DialogTitle>{evento ? "Editar evento" : "Novo evento"}</DialogTitle>
           <DialogDescription>
             {evento
-              ? "Dados do evento e peças que aparecem no link público."
-              : "O evento gera um link público de reserva para os clientes."}
+              ? "Dados do evento e peças que aparecem nos dois links públicos."
+              : "O evento tem dois links públicos: o de reserva e o de pedido do líder."}
           </DialogDescription>
         </DialogHeader>
 

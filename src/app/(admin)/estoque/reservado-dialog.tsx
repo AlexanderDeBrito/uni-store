@@ -8,6 +8,7 @@ import {
   DialogTitle,
   DialogTrigger,
 } from "@/components/ui/dialog"
+import { O_QUE_E } from "@/lib/constantes"
 import type { LinhaDeEstoque } from "@/lib/estoque-consulta"
 
 /** Quantidade reservada que abre a lista de quem está segurando as peças. */
@@ -28,8 +29,8 @@ export function ReservadoDialog({ linha }: { linha: LinhaDeEstoque }) {
         <DialogHeader>
           <DialogTitle className="pr-8 leading-snug">{nome}</DialogTitle>
           <DialogDescription>
-            Reservas de evento que seguram estas peças e até quando. Pedido de
-            líder não segura estoque: a baixa é na entrega.
+            Reservas de evento que seguram estas peças e até quando.{" "}
+            {O_QUE_E.pedido}
           </DialogDescription>
         </DialogHeader>
 

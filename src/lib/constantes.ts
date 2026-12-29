@@ -1,6 +1,7 @@
 import type {
   OrigemMovimentacao,
   StatusPedidoProducao,
+  StatusReserva,
   TipoMovimentacao,
 } from "@prisma/client"
 import { inicioDeHoje } from "@/lib/data"
@@ -36,6 +37,16 @@ export const STATUS_RESERVA = {
   RESERVADA: "Reservada",
   RETIRADA: "Retirada",
   CANCELADA: "Cancelada",
+  INADIMPLENTE: "Não retirada",
+  EXPIRADA: "Expirada",
+} as const satisfies Record<StatusReserva, string>
+
+/** A diferença entre os dois links, igual em todas as telas da equipe. */
+export const O_QUE_E = {
+  pedido:
+    "Pedido do líder é encomenda para produzir: não prende estoque, e a baixa acontece na entrega.",
+  reserva:
+    "Reserva de evento separa peça que já existe: prende o estoque até a retirada, que é quando a pessoa paga.",
 } as const
 
 export const STATUS_PEDIDO = {

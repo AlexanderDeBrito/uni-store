@@ -11,6 +11,7 @@ import { formatarBRL, parseBRL } from "@/lib/money"
 import { parseDataLocal } from "@/lib/data"
 import { consolidarParaProducao } from "@/lib/producao"
 import { mudarStatus, travarSolicitacao } from "@/lib/solicitacoes"
+import { liberarReservasVencidas } from "@/lib/vencimentos"
 import { custoUnitarioVariacao } from "./custo"
 import type { ActionState } from "./action-state"
 
@@ -360,6 +361,7 @@ export async function atenderSolicitacaoComVenda(
   const usuarioId = acesso.usuario.id
 
   try {
+    await liberarReservasVencidas()
     const emailId = await db.$transaction(
       async (tx) => {
         const solicitacao = await travarSolicitacao(tx, solicitacaoId)

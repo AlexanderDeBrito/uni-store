@@ -252,7 +252,12 @@ it("migration pedido_lider: link que não estava encerrado segue aberto, protoco
       `
     },
     async (banco) => {
-      expect(await banco.evento.findMany({ orderBy: { id: "asc" } })).toMatchObject([
+      // Só as colunas que já existiam nesta altura das migrations.
+      const eventos = await banco.evento.findMany({
+        select: { id: true, pedidoPublicado: true, pedidoFechaEm: true },
+        orderBy: { id: "asc" },
+      })
+      expect(eventos).toMatchObject([
         { id: "ativo", pedidoPublicado: true, pedidoFechaEm: new Date("2030-01-01T00:00:00Z") },
         { id: "encerrado", pedidoPublicado: false, pedidoFechaEm: null },
         { id: "planejado", pedidoPublicado: true, pedidoFechaEm: null },
@@ -269,6 +274,51 @@ it("migration pedido_lider: link que não estava encerrado segue aberto, protoco
       expect(
         await banco.$queryRaw`SELECT nextval('"Solicitacao_codigo_seq"')::int AS n`
       ).toEqual([{ n: 42 }])
+    }
+  )
+}, 60_000)
+
+it("migration reserva_controles: evento não encerrado segue publicado, reserva antiga fica sem prazo próprio e o código continua", async () => {
+  await migrar(
+    "20261229230000_reserva_controles",
+    async (banco) => {
+      await banco.$executeRaw`
+        INSERT INTO "Evento" ("id", "nome", "slug", "status", "prazoReserva", "dataInicio", "atualizadoEm")
+        VALUES ('ativo', 'TESTE Ativo', 'teste-ativo', 'ATIVO', '2030-01-01', now(), now()),
+               ('encerrado', 'TESTE Encerrado', 'teste-encerrado', 'ENCERRADO', NULL, now(), now()),
+               ('planejado', 'TESTE Planejado', 'teste-planejado', 'PLANEJADO', NULL, now(), now())
+      `
+      // Um código foi pulado: a contagem das linhas repetiria o R-0007.
+      await banco.$executeRaw`
+        INSERT INTO "Reserva" ("id", "codigo", "eventoId", "nome", "telefone", "status")
+        VALUES ('r1', 'R-0001', 'ativo', 'TESTE', '0', 'RESERVADA'),
+               ('r2', 'R-0007', 'ativo', 'TESTE', '0', 'INADIMPLENTE')
+      `
+    },
+    async (banco) => {
+      const semLimites = { reservaMaxPecas: null, reservaExpiraHoras: null }
+      expect(await banco.evento.findMany({ orderBy: { id: "asc" } })).toMatchObject([
+        {
+          id: "ativo",
+          reservaPublicada: true,
+          prazoReserva: new Date("2030-01-01T00:00:00Z"),
+          ...semLimites,
+        },
+        { id: "encerrado", reservaPublicada: false, ...semLimites },
+        { id: "planejado", reservaPublicada: true, ...semLimites },
+      ])
+      expect(await banco.reserva.findMany({ orderBy: { id: "asc" } })).toMatchObject([
+        { codigo: "R-0001", status: "RESERVADA", expiraEm: null, encerradaEm: null },
+        { codigo: "R-0007", status: "INADIMPLENTE", expiraEm: null, encerradaEm: null },
+      ])
+      expect(
+        await banco.$queryRaw`SELECT nextval('"Reserva_codigo_seq"')::int AS n`
+      ).toEqual([{ n: 8 }])
+      expect(
+        await banco.evento.create({
+          data: { nome: "TESTE Novo", slug: "teste-novo", dataInicio: new Date() },
+        })
+      ).toMatchObject({ status: "PLANEJADO", reservaPublicada: false })
     }
   )
 }, 60_000)

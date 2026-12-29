@@ -29,7 +29,7 @@ beforeEach(async () => {
   })
   liberada = variacoes[0].id
   foraDoEvento = variacoes[1].id
-  evento = await criarEvento([liberada])
+  evento = await criarEvento([liberada], { status: "ATIVO", reservaPublicada: true })
 })
 
 afterEach(() => {
@@ -53,7 +53,7 @@ const presas = async () =>
 describe("criarReserva", () => {
   it("aceita peça do evento, com CPF válido, e prende o estoque", async () => {
     const res = await criarReserva(reserva(liberada, { cpf: gerarCpf() }))
-    expect(res).toMatchObject({ ok: true, codigo: "R-0001" })
+    expect(res).toMatchObject({ ok: true, reserva: { codigo: "R-0001", total: 5000 } })
     expect(await presas()).toBe(1)
   })
 

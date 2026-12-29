@@ -10,25 +10,43 @@ import {
   mensagemPublica,
   podeEnviar,
 } from "@/lib/envio-publico"
-import { ErroDeNegocio } from "@/lib/erros"
+import { formatarDataHora } from "@/lib/data"
+import { ErroDeNegocio, mensagemDeFalha } from "@/lib/erros"
 import {
   descreverItem,
   liberarEstoque,
-  liberarItensDaReserva,
   segurarEstoque,
+  travarVariacoes,
 } from "@/lib/estoque-preso"
+import { formatarBRL } from "@/lib/money"
+import {
+  RESERVA_INDISPONIVEL,
+  encerrarReserva,
+  gerarCodigoReserva,
+  normalizarTelefone,
+  situacaoDaReserva,
+  travarReservaAberta,
+  validadeDaReserva,
+} from "@/lib/reservas"
+import { liberarReservasVencidas } from "@/lib/vencimentos"
 import { custoUnitarioVariacao } from "./custo"
 import type { ActionState } from "./action-state"
 
+const HORA = 60 * 60 * 1000
+
 const itemSchema = z.object({
   variacaoId: z.string().min(1),
-  quantidade: z.number().int().positive(),
+  quantidade: z.number().int().positive().max(100_000, "Quantidade alta demais"),
 })
 
 const reservaSchema = z.object({
   eventoId: z.string().min(1),
-  nome: z.string().trim().min(1, "Informe seu nome"),
-  telefone: z.string().trim().min(8, "Informe um telefone válido"),
+  nome: z.string().trim().min(1, "Informe seu nome").max(120, "Nome longo demais"),
+  telefone: z
+    .string()
+    .trim()
+    .max(30, "Informe um telefone válido")
+    .refine((v) => normalizarTelefone(v) !== "", "Informe o telefone com DDD"),
   cpf: z
     .string()
     .trim()
@@ -36,12 +54,20 @@ const reservaSchema = z.object({
     .refine((v) => !v || validarCpf(v), "CPF inválido"),
   congregacaoId: z.string().optional(),
   formaPagamento: z.enum(["CARTAO", "PIX", "DINHEIRO"]).optional(),
-  observacoes: z.string().trim().optional(),
-  itens: z.array(itemSchema).min(1, "Escolha pelo menos uma peça"),
+  observacoes: z.string().trim().max(500, "Observação longa demais").optional(),
+  itens: z.array(itemSchema).min(1, "Escolha pelo menos uma peça").max(100),
 })
 
 export type ReservaPayload = z.infer<typeof reservaSchema>
-export type ReservaResult = ActionState & { codigo?: string }
+export type ReservaResult = ActionState & {
+  /** O que ficou gravado, para a tela de confirmação. */
+  reserva?: { codigo: string; total: number; validaAte: string }
+}
+
+function revalidarReservas() {
+  revalidatePath("/reservas")
+  revalidatePath("/estoque")
+}
 
 /** Cria reserva pelo link público (sem login) e já segura as peças. */
 export async function criarReserva(payload: ReservaPayload): Promise<ReservaResult> {
@@ -51,44 +77,79 @@ export async function criarReserva(payload: ReservaPayload): Promise<ReservaResu
   }
   const dados = parsed.data
 
-  const evento = await db.evento.findUnique({
-    where: { id: dados.eventoId },
-    include: { produtos: { select: { variacaoId: true } } },
+  const publicado = await db.evento.findFirst({
+    where: { id: dados.eventoId, reservaPublicada: true },
+    select: { id: true },
   })
-  if (!evento || evento.status === "ENCERRADO") {
-    return { ok: false, message: "Este evento não está mais recebendo reservas." }
-  }
-  if (evento.prazoReserva && evento.prazoReserva < new Date()) {
-    return { ok: false, message: "O prazo para reservas deste evento encerrou." }
-  }
-
-  // Só valem as peças que o evento liberou; impede um id forjado de entrar.
-  const liberadas = new Set(evento.produtos.map((p) => p.variacaoId))
-  if (dados.itens.some((i) => !liberadas.has(i.variacaoId))) {
-    return { ok: false, message: "Há uma peça que não pertence a este evento." }
-  }
-  if (!(await podeEnviar(evento.id))) {
+  if (!publicado) return { ok: false, message: RESERVA_INDISPONIVEL.texto }
+  if (!(await podeEnviar(publicado.id))) {
     return { ok: false, message: MUITOS_ENVIOS }
   }
 
   try {
-    const codigo = await db.$transaction(async (tx) => {
-      const total = await tx.reserva.count()
-      const codigo = `R-${String(total + 1).padStart(4, "0")}`
+    await liberarReservasVencidas()
+    const reserva = await db.$transaction(async (tx) => {
+      // As reservas de um evento entram em fila: sem isto, duas simultâneas do
+      // mesmo telefone passariam juntas do limite.
+      await tx.$queryRaw`
+        SELECT "id" FROM "Evento" WHERE "id" = ${dados.eventoId} FOR NO KEY UPDATE
+      `
+      const evento = await tx.evento.findUnique({
+        where: { id: dados.eventoId },
+        include: { produtos: { select: { variacaoId: true } } },
+      })
+      const situacao = situacaoDaReserva(evento)
+      if (!evento || !situacao.aberta) {
+        throw new ErroDeNegocio(
+          situacao.aberta ? RESERVA_INDISPONIVEL.texto : situacao.texto
+        )
+      }
+
+      // Só valem as peças que o evento liberou; impede um id forjado de entrar.
+      const liberadas = new Set(evento.produtos.map((p) => p.variacaoId))
+      if (dados.itens.some((i) => !liberadas.has(i.variacaoId))) {
+        throw new ErroDeNegocio("Há uma peça que não pertence a este evento.")
+      }
+
+      if (evento.reservaMaxPecas !== null) {
+        const telefone = normalizarTelefone(dados.telefone)
+        const abertas = await tx.reserva.findMany({
+          where: { eventoId: evento.id, status: "RESERVADA" },
+          select: { telefone: true, itens: { select: { quantidade: true } } },
+        })
+        const pecas = [
+          ...dados.itens,
+          ...abertas
+            .filter((r) => normalizarTelefone(r.telefone) === telefone)
+            .flatMap((r) => r.itens),
+        ].reduce((acc, i) => acc + i.quantidade, 0)
+        if (pecas > evento.reservaMaxPecas) {
+          // Sem dizer quanto o telefone já tem: quem digita pode não ser o dono.
+          throw new ErroDeNegocio(
+            `O limite deste evento é de ${evento.reservaMaxPecas} peça(s) por telefone, somando as reservas em aberto.`
+          )
+        }
+      }
 
       const reserva = await tx.reserva.create({
         data: {
-          codigo,
+          codigo: await gerarCodigoReserva(tx),
           nome: dados.nome,
           telefone: dados.telefone,
           cpf: dados.cpf ? limparCpf(dados.cpf) : null,
           congregacaoId: dados.congregacaoId || null,
-          eventoId: dados.eventoId,
+          eventoId: evento.id,
           formaPagamento: dados.formaPagamento ?? null,
           observacoes: dados.observacoes || null,
+          expiraEm:
+            evento.reservaExpiraHoras === null
+              ? null
+              : new Date(Date.now() + evento.reservaExpiraHoras * HORA),
         },
       })
 
+      let total = 0
+      await travarVariacoes(tx, dados.itens.map((i) => i.variacaoId))
       for (const item of dados.itens) {
         const variacao = await tx.variacao.findUnique({
           where: { id: item.variacaoId },
@@ -105,18 +166,29 @@ export async function criarReserva(payload: ReservaPayload): Promise<ReservaResu
             precoUnitario: variacao.produto.precoVenda,
           },
         })
+        total += variacao.produto.precoVenda * item.quantidade
       }
 
-      return codigo
+      return {
+        codigo: reserva.codigo,
+        total,
+        validaAte: formatarDataHora(validadeDaReserva(reserva, evento).ate),
+      }
     })
 
-    revalidatePath("/reservas")
-    revalidatePath("/estoque")
-    return { ok: true, message: "Reserva registrada!", codigo }
+    revalidarReservas()
+    return { ok: true, message: "Reserva registrada!", reserva }
   } catch (e) {
     return { ok: false, message: mensagemPublica(e, "criarReserva") }
   }
 }
+
+const edicaoSchema = z.array(
+  z.object({
+    itemId: z.string().min(1),
+    quantidade: z.number().int().nonnegative().max(100_000),
+  })
+)
 
 /**
  * Ajusta as quantidades da reserva (ex: reservou 10, vai levar 8).
@@ -129,18 +201,16 @@ export async function editarReserva(
   const acesso = await exigirNaAction("reservas.gerenciar")
   if (!acesso.ok) return acesso
 
-  try {
-    await db.$transaction(async (tx) => {
-      const reserva = await tx.reserva.findUnique({
-        where: { id: reservaId },
-        include: { itens: true },
-      })
-      if (!reserva) throw new Error("Reserva não encontrada.")
-      if (reserva.status !== "RESERVADA") {
-        throw new Error("Só é possível alterar reservas em aberto.")
-      }
+  const parsed = edicaoSchema.safeParse(itens)
+  if (!parsed.success) return { ok: false, message: "Quantidade inválida." }
 
-      for (const alteracao of itens) {
+  try {
+    await liberarReservasVencidas()
+    await db.$transaction(async (tx) => {
+      const reserva = await travarReservaAberta(tx, reservaId)
+      await travarVariacoes(tx, reserva.itens.map((i) => i.variacaoId))
+
+      for (const alteracao of parsed.data) {
         const item = reserva.itens.find((i) => i.id === alteracao.itemId)
         if (!item) continue
 
@@ -162,16 +232,15 @@ export async function editarReserva(
       if (restantes === 0) {
         await tx.reserva.update({
           where: { id: reservaId },
-          data: { status: "CANCELADA" },
+          data: { status: "CANCELADA", encerradaEm: new Date() },
         })
       }
     })
   } catch (e) {
-    return { ok: false, message: (e as Error).message }
+    return { ok: false, message: mensagemDeFalha(e, "editarReserva") }
   }
 
-  revalidatePath("/reservas")
-  revalidatePath("/estoque")
+  revalidarReservas()
   return { ok: true, message: "Reserva atualizada." }
 }
 
@@ -201,17 +270,11 @@ export async function confirmarRetirada(
   }
 
   try {
+    await liberarReservasVencidas()
     await db.$transaction(async (tx) => {
-      const reserva = await tx.reserva.findUnique({
-        where: { id: reservaId },
-        include: { itens: { include: { variacao: { include: { produto: true } } } } },
-      })
-      if (!reserva) throw new Error("Reserva não encontrada.")
-      if (reserva.status !== "RESERVADA") {
-        throw new Error("Esta reserva já foi retirada, cancelada ou encerrada.")
-      }
+      const reserva = await travarReservaAberta(tx, reservaId)
       if (reserva.itens.length === 0) {
-        throw new Error("A reserva não tem itens.")
+        throw new ErroDeNegocio("A reserva não tem itens.")
       }
 
       const total = reserva.itens.reduce(
@@ -220,8 +283,8 @@ export async function confirmarRetirada(
       )
       const somaPagamentos = parsed.data.reduce((acc, p) => acc + p.valor, 0)
       if (somaPagamentos !== total) {
-        throw new Error(
-          `A soma dos pagamentos (${(somaPagamentos / 100).toFixed(2)}) não bate com o total da reserva (${(total / 100).toFixed(2)}).`
+        throw new ErroDeNegocio(
+          `A soma dos pagamentos (${formatarBRL(somaPagamentos)}) não bate com o total da reserva (${formatarBRL(total)}).`
         )
       }
 
@@ -240,6 +303,7 @@ export async function confirmarRetirada(
         },
       })
 
+      await travarVariacoes(tx, reserva.itens.map((i) => i.variacaoId))
       let lucroTotal: number | null = 0
       for (const item of reserva.itens) {
         // Sai do estoque físico e deixa de ocupar a reserva.
@@ -251,7 +315,7 @@ export async function confirmarRetirada(
           },
         })
         if (baixa.count === 0) {
-          throw new Error(
+          throw new ErroDeNegocio(
             `Estoque insuficiente de ${descreverItem(item.variacao)}.`
           )
         }
@@ -298,70 +362,58 @@ export async function confirmarRetirada(
       })
     })
   } catch (e) {
-    return { ok: false, message: (e as Error).message }
+    return { ok: false, message: mensagemDeFalha(e, "confirmarRetirada") }
   }
 
-  revalidatePath("/reservas")
-  revalidatePath("/estoque")
+  revalidarReservas()
   revalidatePath("/vendas")
   revalidatePath("/dashboard")
   return { ok: true, message: "Retirada confirmada — venda registrada." }
 }
 
-/** Não veio buscar: encerra a reserva e devolve as peças ao disponível. */
+/** Encerra a reserva em aberto sem venda e devolve as peças ao disponível. */
+async function encerrar(
+  acao: string,
+  reservaId: string,
+  status: "CANCELADA" | "INADIMPLENTE",
+  message: string
+): Promise<ActionState> {
+  try {
+    await liberarReservasVencidas()
+    await db.$transaction(async (tx) => {
+      await travarReservaAberta(tx, reservaId)
+      await encerrarReserva(tx, reservaId, status)
+    })
+  } catch (e) {
+    return { ok: false, message: mensagemDeFalha(e, acao) }
+  }
+  revalidarReservas()
+  return { ok: true, message }
+}
+
+/** Não veio buscar. No banco o status segue INADIMPLENTE; na tela, "Não retirada". */
 export async function marcarInadimplente(
   reservaId: string
 ): Promise<ActionState> {
   const acesso = await exigirNaAction("reservas.operar")
   if (!acesso.ok) return acesso
 
-  try {
-    await db.$transaction(async (tx) => {
-      const reserva = await tx.reserva.findUnique({ where: { id: reservaId } })
-      if (!reserva) throw new Error("Reserva não encontrada.")
-      if (reserva.status !== "RESERVADA") {
-        throw new Error("Só reservas em aberto podem virar inadimplentes.")
-      }
-      await liberarItensDaReserva(tx, reservaId)
-      await tx.reserva.update({
-        where: { id: reservaId },
-        data: { status: "INADIMPLENTE" },
-      })
-    })
-  } catch (e) {
-    return { ok: false, message: (e as Error).message }
-  }
-
-  revalidatePath("/reservas")
-  revalidatePath("/estoque")
-  return {
-    ok: true,
-    message: "Reserva marcada como inadimplente — peças devolvidas ao estoque.",
-  }
+  return encerrar(
+    "marcarInadimplente",
+    reservaId,
+    "INADIMPLENTE",
+    "Reserva marcada como não retirada. As peças voltaram ao estoque livre."
+  )
 }
 
 export async function cancelarReserva(reservaId: string): Promise<ActionState> {
   const acesso = await exigirNaAction("reservas.gerenciar")
   if (!acesso.ok) return acesso
 
-  try {
-    await db.$transaction(async (tx) => {
-      const reserva = await tx.reserva.findUnique({ where: { id: reservaId } })
-      if (!reserva) throw new Error("Reserva não encontrada.")
-      if (reserva.status !== "RESERVADA") {
-        throw new Error("Esta reserva já foi encerrada.")
-      }
-      await liberarItensDaReserva(tx, reservaId)
-      await tx.reserva.update({
-        where: { id: reservaId },
-        data: { status: "CANCELADA" },
-      })
-    })
-  } catch (e) {
-    return { ok: false, message: (e as Error).message }
-  }
-
-  revalidatePath("/reservas")
-  revalidatePath("/estoque")
-  return { ok: true, message: "Reserva cancelada — peças devolvidas ao estoque." }
+  return encerrar(
+    "cancelarReserva",
+    reservaId,
+    "CANCELADA",
+    "Reserva cancelada. As peças voltaram ao estoque livre."
+  )
 }

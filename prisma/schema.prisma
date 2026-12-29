@@ -257,8 +257,14 @@ model Evento {
   local        String?
   dataInicio   DateTime
   dataFim      DateTime?
-  prazoReserva DateTime? // depois disso o link público fecha
   status       StatusEvento @default(PLANEJADO)
+
+  // Link público de reserva (/r/<slug>). Só abre publicado, com o evento ATIVO e
+  // dentro do prazo; ver src/lib/reservas.ts.
+  reservaPublicada   Boolean   @default(false)
+  prazoReserva       DateTime? // depois disso o link fecha; vazio = sem prazo
+  reservaMaxPecas    Int? // teto de peças em aberto por telefone; vazio = sem teto
+  reservaExpiraHoras Int? // horas para retirar; vazio = até o fim do evento
 
   // Link do pedido do líder (/solicitacao/<slug>). Só abre se publicado e dentro
   // da janela; ver src/lib/campanha.ts.
@@ -325,13 +331,15 @@ enum StatusReserva {
   RESERVADA
   RETIRADA
   CANCELADA
-  INADIMPLENTE // não veio buscar; as peças voltam a ficar disponíveis
+  INADIMPLENTE // não retirada: o evento passou ou a equipe marcou
+  EXPIRADA // passou do prazo de retirada (expiraEm)
 }
 
-/// Reserva feita pelo cliente no link público do evento; baixa o estoque só na retirada.
+/// Reserva feita pelo cliente no link público do evento. Prende peça que já existe,
+/// ao contrário da Solicitacao; a baixa e o pagamento acontecem na retirada.
 model Reserva {
   id             String          @id @default(cuid())
-  codigo         String          @unique // ex: R-0042
+  codigo         String          @unique // ex: R-0042; ver gerarCodigoReserva
   nome           String
   telefone       String
   cpf            String?
@@ -343,13 +351,16 @@ model Reserva {
   status         StatusReserva   @default(RESERVADA)
   observacoes    String?
   dataReserva    DateTime        @default(now())
+  expiraEm       DateTime? // prazo próprio; vazio = até o fim do evento
   dataRetirada   DateTime?
+  encerradaEm    DateTime? // cancelada, não retirada ou expirada; peças devolvidas
   vendaId        String?         @unique // venda gerada na retirada
   venda          Venda?          @relation(fields: [vendaId], references: [id], onDelete: SetNull)
 
   itens ReservaItem[]
 
   @@index([eventoId, status])
+  @@index([status, expiraEm])
 }
 
 model ReservaItem {
