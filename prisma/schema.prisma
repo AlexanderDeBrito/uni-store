@@ -29,13 +29,16 @@ model Usuario {
   criadoEm        DateTime     @default(now())
   atualizadoEm    DateTime     @default(now()) @updatedAt
 
-  movimentacoes      MovimentacaoEstoque[]
-  vendas             Venda[]
-  pedidosCriados     PedidoProducao[]      @relation("PedidoCriador")
-  pedidosEncerrados  PedidoProducao[]      @relation("PedidoEncerrador")
-  recebimentos       Recebimento[]
-  auditoriasFeitas   AuditoriaAcesso[]     @relation("AuditoriaAutor")
-  auditoriasSofridas AuditoriaAcesso[]     @relation("AuditoriaAlvo")
+  movimentacoes         MovimentacaoEstoque[]
+  vendas                Venda[]
+  pedidosCriados        PedidoProducao[]       @relation("PedidoCriador")
+  pedidosEncerrados     PedidoProducao[]       @relation("PedidoEncerrador")
+  recebimentos          Recebimento[]
+  solicitacoesAprovadas Solicitacao[]          @relation("SolicitacaoAprovador")
+  solicitacoesEntregues Solicitacao[]          @relation("SolicitacaoEntregador")
+  solicitacaoHistoricos SolicitacaoHistorico[]
+  auditoriasFeitas      AuditoriaAcesso[]      @relation("AuditoriaAutor")
+  auditoriasSofridas    AuditoriaAcesso[]      @relation("AuditoriaAlvo")
 }
 
 enum AcaoAuditoria {
@@ -256,8 +259,16 @@ model Evento {
   dataFim      DateTime?
   prazoReserva DateTime? // depois disso o link público fecha
   status       StatusEvento @default(PLANEJADO)
-  criadoEm     DateTime     @default(now())
-  atualizadoEm DateTime     @updatedAt
+
+  // Link do pedido do líder (/solicitacao/<slug>). Só abre se publicado e dentro
+  // da janela; ver src/lib/campanha.ts.
+  pedidoPublicado Boolean   @default(false)
+  pedidoAbreEm    DateTime? // vazio = abre assim que publicado
+  pedidoFechaEm   DateTime? // vazio = sem prazo
+  pedidoMaxPecas  Int? // teto de peças por pedido; vazio = só o teto do sistema
+
+  criadoEm     DateTime @default(now())
+  atualizadoEm DateTime @updatedAt
 
   vendas       Venda[]
   reservas     Reserva[]
@@ -292,6 +303,7 @@ model Venda {
   movimentacoes MovimentacaoEstoque[]
   pagamentos    VendaPagamento[]
   reserva       Reserva?
+  solicitacao   Solicitacao?
 
   @@index([data])
 }
@@ -363,47 +375,140 @@ model EventoProduto {
   @@unique([eventoId, variacaoId])
 }
 
+/// Passagens permitidas em src/lib/solicitacao-status.ts.
 enum StatusSolicitacao {
-  ABERTA // recebida, ainda sendo consolidada
-  EM_PRODUCAO // virou pedido de produção
-  ATENDIDA // peças entregues à congregação
+  ABERTA // recebida; o líder ainda pode alterar
+  EM_PRODUCAO // entrou num pedido de produção
+  ATENDIDA // entregue ou retirada
   CANCELADA
+  APROVADA // conferida pela equipe; travada para o líder
+  PRONTA // peças separadas, esperando a retirada
 }
 
-/// Solicitação nominal que o líder faz pela congregação dele antes de um evento
-/// grande (conferência). Serve para dimensionar a produção: por isso NÃO prende
-/// estoque como a Reserva — na conferência as peças ainda nem foram fabricadas.
+/// Pedido que o líder faz pela congregação dele antes de um evento grande, por
+/// link, depois de se identificar com o Google. Serve para dimensionar a
+/// produção: NÃO prende estoque nem é limitado pelo saldo, ao contrário da
+/// Reserva. A baixa acontece só na entrega, pela venda.
 model Solicitacao {
   id            String            @id @default(cuid())
-  codigo        String            @unique // ex: S-0042
+  codigo        String            @unique // protocolo, ex: S-0042; ver src/lib/solicitacoes.ts
   eventoId      String
   evento        Evento            @relation(fields: [eventoId], references: [id], onDelete: Cascade)
   congregacaoId String
   congregacao   Congregacao       @relation(fields: [congregacaoId], references: [id])
   liderNome     String
-  liderTelefone String
+  liderTelefone String?
   observacoes   String?
   status        StatusSolicitacao @default(ABERTA)
   criadoEm      DateTime          @default(now())
   atualizadoEm  DateTime          @updatedAt
 
-  itens SolicitacaoItem[]
+  // Quem enviou, pela conta Google conferida no servidor. Não é usuário do
+  // sistema. Nulos nas solicitações antigas, de quando o link era anônimo.
+  googleSub        String?
+  solicitanteNome  String?
+  solicitanteEmail String?
 
+  formaPagamento      FormaPagamento? // pretendida; a efetiva vai na venda
+  tokenAcompanhamento String?         @unique // abre /pedido/<token>
+  alteracoesLider     Int             @default(0) // quantas vezes o líder alterou
+
+  aprovadoEm         DateTime?
+  aprovadoPorId      String?
+  aprovadoPor        Usuario?  @relation("SolicitacaoAprovador", fields: [aprovadoPorId], references: [id])
+  prontoEm           DateTime?
+  entregueEm         DateTime?
+  entreguePorId      String?
+  entreguePor        Usuario?  @relation("SolicitacaoEntregador", fields: [entreguePorId], references: [id])
+  canceladoEm        DateTime?
+  motivoCancelamento String?
+
+  pedidoProducaoId String? // pedido de fábrica que a incluiu
+  pedidoProducao   PedidoProducao? @relation(fields: [pedidoProducaoId], references: [id], onDelete: SetNull)
+  vendaId          String?         @unique // venda gerada na entrega
+  venda            Venda?          @relation(fields: [vendaId], references: [id], onDelete: SetNull)
+
+  itens     SolicitacaoItem[]
+  historico SolicitacaoHistorico[]
+  emails    EmailEnvio[]
+
+  // Um pedido por conta Google por campanha (nulos não colidem).
+  @@unique([eventoId, googleSub])
   @@index([eventoId, status])
+  @@index([pedidoProducaoId])
 }
 
 /// Uma linha por pessoa: é o "nome nominal" que o líder informa, para se saber
 /// exatamente quem pediu cada peça/tamanho.
 model SolicitacaoItem {
-  id            String      @id @default(cuid())
-  solicitacaoId String
-  solicitacao   Solicitacao @relation(fields: [solicitacaoId], references: [id], onDelete: Cascade)
-  pessoaNome    String
-  variacaoId    String
-  variacao      Variacao    @relation(fields: [variacaoId], references: [id])
-  quantidade    Int         @default(1)
+  id                 String      @id @default(cuid())
+  solicitacaoId      String
+  solicitacao        Solicitacao @relation(fields: [solicitacaoId], references: [id], onDelete: Cascade)
+  pessoaNome         String
+  variacaoId         String
+  variacao           Variacao    @relation(fields: [variacaoId], references: [id])
+  quantidade         Int         @default(1)
+  precoUnitario      Int? // centavos; retrato do preço no envio (nulo nas antigas)
+  quantidadeEntregue Int? // preenchida na entrega; pode ser menor que a pedida
 
   @@index([solicitacaoId])
+}
+
+enum AutorHistorico {
+  LIDER
+  EQUIPE // com usuarioId
+  SISTEMA
+}
+
+/// Tudo que aconteceu com a solicitação, do envio à entrega.
+model SolicitacaoHistorico {
+  id            String             @id @default(cuid())
+  solicitacaoId String
+  solicitacao   Solicitacao        @relation(fields: [solicitacaoId], references: [id], onDelete: Cascade)
+  autor         AutorHistorico
+  usuarioId     String?
+  usuario       Usuario?           @relation(fields: [usuarioId], references: [id])
+  descricao     String // o que mudou, com o antes e o depois
+  statusDe      StatusSolicitacao?
+  statusPara    StatusSolicitacao?
+  criadoEm      DateTime           @default(now())
+
+  @@index([solicitacaoId, criadoEm])
+}
+
+enum TipoEmail {
+  RECEBIDO
+  ATUALIZADO // o líder alterou
+  APROVADO
+  PRONTO
+  ENTREGUE // comprovante da entrega
+  CANCELADO
+}
+
+enum StatusEmail {
+  PENDENTE
+  ENVIADO
+  FALHOU
+}
+
+/// Fila de saída. Nasce na mesma transação do que aconteceu; o envio é depois.
+/// O corpo não é gravado: é montado do pedido na hora de enviar.
+model EmailEnvio {
+  id                String      @id @default(cuid())
+  solicitacaoId     String
+  solicitacao       Solicitacao @relation(fields: [solicitacaoId], references: [id], onDelete: Cascade)
+  tipo              TipoEmail
+  destinatario      String
+  assunto           String
+  status            StatusEmail @default(PENDENTE)
+  tentativas        Int         @default(0)
+  ultimaTentativaEm DateTime?
+  ultimoErro        String? // texto curto, sem segredo
+  ocorridoEm        DateTime // quando aconteceu o que o e-mail conta
+  enviadoEm         DateTime?
+  criadoEm          DateTime    @default(now())
+
+  @@index([solicitacaoId, criadoEm])
 }
 
 /// Permite dividir o pagamento (parte dinheiro, parte cartão, parte Pix).
@@ -457,6 +562,7 @@ model PedidoProducao {
   itens         PedidoProducaoItem[]
   movimentacoes MovimentacaoEstoque[]
   recebimentos  Recebimento[]
+  solicitacoes  Solicitacao[]
 
   @@index([status, dataPrevisaoEntrega])
 }

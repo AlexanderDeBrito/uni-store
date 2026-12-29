@@ -1,4 +1,4 @@
-import type { PapelUsuario } from "@prisma/client"
+import type { PapelUsuario, Prisma } from "@prisma/client"
 import { hash } from "bcryptjs"
 import { db } from "@/lib/db"
 
@@ -118,13 +118,17 @@ export async function criarProduto(opcoes: {
 }
 
 /** `variacaoIds`: peças liberadas no link público do evento. */
-export async function criarEvento(variacaoIds: string[] = []) {
+export async function criarEvento(
+  variacaoIds: string[] = [],
+  dados: Partial<Prisma.EventoUncheckedCreateInput> = {}
+) {
   const n = proximo()
   return db.evento.create({
     data: {
       nome: `TESTE Evento ${n}`,
       slug: `teste-evento-${n}`,
       dataInicio: new Date("2030-01-15T12:00:00Z"),
+      ...dados,
       produtos: { create: variacaoIds.map((variacaoId) => ({ variacaoId })) },
     },
   })

@@ -7,7 +7,11 @@ import { db } from "@/lib/db"
 import { exigirNaAction } from "@/lib/auth"
 import { limparCpf, validarCpf } from "@/lib/cpf"
 import { ErroDeNegocio } from "@/lib/erros"
-import { descreverItem } from "@/lib/estoque-preso"
+import {
+  baixarEstoque,
+  descreverItem,
+  travarVariacoes,
+} from "@/lib/estoque-preso"
 import { formatarBRL } from "@/lib/money"
 import { custoUnitarioVariacao } from "./custo"
 
@@ -89,16 +93,6 @@ function somarItens(itens: ItemPrecificado[]) {
   return { total, lucroTotal }
 }
 
-/**
- * Trava as variações sempre na mesma ordem: duas vendas com as mesmas peças em
- * ordem trocada esperariam uma pela outra para sempre.
- */
-async function travarVariacoes(tx: Tx, ids: string[]) {
-  await tx.$queryRaw`
-    SELECT "id" FROM "Variacao" WHERE "id" = ANY(${ids}) ORDER BY "id" FOR UPDATE
-  `
-}
-
 /** Trava a venda até o fim da transação: edições e exclusão entram em fila. */
 async function travarVenda(tx: Tx, vendaId: string) {
   const linhas = await tx.$queryRaw<{ id: string }[]>`
@@ -126,26 +120,6 @@ async function precificar(
     precoUnitario: variacao.produto.precoVenda,
     custoUnitario: await custoUnitarioVariacao(tx, item.variacaoId),
   }
-}
-
-/** Baixa do estoque. Venda direta só consome o que não está preso em reservas. */
-async function baixarEstoque(tx: Tx, variacaoId: string, quantidade: number) {
-  const baixa = await tx.$executeRaw`
-    UPDATE "Variacao"
-    SET "estoqueAtual" = "estoqueAtual" - ${quantidade}
-    WHERE "id" = ${variacaoId}
-      AND "estoqueAtual" - "estoqueReservado" >= ${quantidade}
-  `
-  if (baixa > 0) return
-
-  const v = await tx.variacao.findUnique({
-    where: { id: variacaoId },
-    include: { produto: true },
-  })
-  const disponivel = v ? v.estoqueAtual - v.estoqueReservado : 0
-  throw new ErroDeNegocio(
-    `Estoque insuficiente de ${descreverItem(v)}. Disponível: ${disponivel}`
-  )
 }
 
 /** Quantidade total por variação. */

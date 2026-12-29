@@ -3,20 +3,30 @@
 import { useState, useTransition } from "react"
 import { toast } from "sonner"
 import {
+  Ban,
   Check,
   ChevronDown,
   Copy,
   Loader2,
+  Mail,
+  PackageCheck,
   Phone,
+  ThumbsUp,
   Users,
 } from "lucide-react"
-import type { StatusSolicitacao } from "@prisma/client"
+import type { StatusEmail, StatusSolicitacao } from "@prisma/client"
 import { Button } from "@/components/ui/button"
-import { NativeSelect } from "@/components/ui/native-select"
 import { formatarBRL } from "@/lib/money"
 import { cn } from "@/lib/utils"
-import { definirStatusSolicitacao } from "@/server/solicitacoes"
+import { STATUS_SOLICITACAO, podeMudarStatus } from "@/lib/solicitacao-status"
+import type { ActionState } from "@/server/action-state"
+import {
+  aprovarSolicitacao,
+  marcarPronta,
+  reenviarEmail,
+} from "@/server/solicitacoes"
 import { AtenderDialog } from "./atender-dialog"
+import { CancelarDialog } from "./cancelar-dialog"
 
 export type SolicitacaoView = {
   id: string
@@ -26,7 +36,22 @@ export type SolicitacaoView = {
   congregacao: string
   setor: string
   liderNome: string
-  liderTelefone: string
+  liderTelefone: string | null
+  /** Conta Google de quem enviou; vazio nas antigas, de link anônimo. */
+  solicitante: { nome: string; email: string } | null
+  formaPagamento: string | null
+  alteracoesLider: number
+  pedidoProducao: string | null
+  historico: { id: string; quando: string; quem: string; descricao: string }[]
+  emails: {
+    id: string
+    assunto: string
+    destinatario: string
+    status: StatusEmail
+    tentativas: number
+    erro: string | null
+    quando: string
+  }[]
   observacoes: string | null
   criadoEm: string
   totalPecas: number
@@ -41,18 +66,19 @@ export type SolicitacaoView = {
   }[]
 }
 
-const ROTULO_STATUS: Record<StatusSolicitacao, string> = {
-  ABERTA: "Aberta",
-  EM_PRODUCAO: "Em produção",
-  ATENDIDA: "Atendida",
-  CANCELADA: "Cancelada",
-}
-
 const COR_STATUS: Record<StatusSolicitacao, string> = {
   ABERTA: "bg-primary text-neutral-950",
+  APROVADA: "bg-accent text-accent-foreground",
+  PRONTA: "bg-primary text-neutral-950",
   EM_PRODUCAO: "bg-neutral-900 text-white",
   ATENDIDA: "bg-muted text-texto-fraco",
   CANCELADA: "bg-muted text-texto-tenue line-through",
+}
+
+const ROTULO_EMAIL: Record<StatusEmail, string> = {
+  PENDENTE: "Na fila",
+  ENVIADO: "Enviado",
+  FALHOU: "Falhou",
 }
 
 type Permissoes = { podeGerenciar: boolean; podeEntregar: boolean }
@@ -62,27 +88,19 @@ function Cartao({
   podeGerenciar,
   podeEntregar,
 }: { s: SolicitacaoView } & Permissoes) {
-  const emAberto = s.status === "ABERTA" || s.status === "EM_PRODUCAO"
   const [aberto, setAberto] = useState(false)
   const [atendendo, setAtendendo] = useState(false)
   const [pending, startTransition] = useTransition()
-  // O select é local para poder voltar sozinho quando "Atendida" só abre o
-  // modal em vez de aplicar o status na hora.
-  const [statusLocal, setStatusLocal] = useState<StatusSolicitacao>(s.status)
+  const [cancelando, setCancelando] = useState(false)
 
-  function escolherStatus(status: StatusSolicitacao) {
-    if (status === "ATENDIDA") {
-      setStatusLocal(s.status) // desfaz visualmente; quem decide é o modal
-      setAtendendo(true)
-      return
-    }
-    setStatusLocal(status)
+  function executar(acao: () => Promise<ActionState>) {
     startTransition(async () => {
-      const res = await definirStatusSolicitacao(s.id, status)
-      if (res.ok) toast.success(res.message)
-      else {
-        toast.error(res.message)
-        setStatusLocal(s.status)
+      try {
+        const res = await acao()
+        if (res.ok) toast.success(res.message)
+        else toast.error(res.message)
+      } catch {
+        toast.error("Sem resposta do sistema. Confira a lista antes de repetir.")
       }
     })
   }
@@ -91,7 +109,7 @@ function Cartao({
   function copiarLista() {
     const linhas = [
       `${s.codigo} — ${s.congregacao} (${s.setor})`,
-      `Líder: ${s.liderNome} · ${s.liderTelefone}`,
+      `Líder: ${[s.liderNome, s.liderTelefone].filter(Boolean).join(" · ")}`,
       "",
       ...s.pessoas.map(
         (p) => `${p.nome} — ${p.peca}${p.quantidade > 1 ? ` (${p.quantidade})` : ""}`
@@ -131,7 +149,7 @@ function Cartao({
                   COR_STATUS[s.status]
                 )}
               >
-                {ROTULO_STATUS[s.status]}
+                {STATUS_SOLICITACAO[s.status]}
               </span>
             </span>
             <span className="mt-0.5 block truncate text-xs text-texto-fraco">
@@ -171,36 +189,52 @@ function Cartao({
           <div className="mb-4 flex flex-wrap items-center gap-3">
             <span className="flex items-center gap-1.5 text-sm text-texto-medio">
               <Phone className="size-3.5 text-texto-tenue" />
-              {s.liderNome} · {s.liderTelefone}
+              {[s.liderNome, s.liderTelefone].filter(Boolean).join(" · ")}
             </span>
-            <div className="ml-auto flex items-center gap-2">
+            <div className="ml-auto flex flex-wrap items-center gap-2">
               <Button variant="outline" size="sm" onClick={copiarLista}>
                 <Copy className="size-3.5" /> Copiar lista
               </Button>
-              {podeGerenciar && (
-                <div className="w-40">
-                  <NativeSelect
-                    value={statusLocal}
-                    disabled={pending}
-                    aria-label={`Status da solicitação ${s.codigo}`}
-                    className="bg-superficie"
-                    onChange={(e) =>
-                      escolherStatus(e.target.value as StatusSolicitacao)
-                    }
-                  >
-                    {(
-                      Object.keys(ROTULO_STATUS) as StatusSolicitacao[]
-                    ).map((st) => (
-                      <option key={st} value={st}>
-                        {ROTULO_STATUS[st]}
-                      </option>
-                    ))}
-                  </NativeSelect>
-                </div>
+              {podeGerenciar && podeMudarStatus(s.status, "APROVADA") && (
+                <Button
+                  size="sm"
+                  disabled={pending}
+                  onClick={() =>
+                    executar(() => aprovarSolicitacao(s.id, s.alteracoesLider))
+                  }
+                >
+                  <ThumbsUp className="size-3.5" /> Aprovar
+                </Button>
               )}
-              {!podeGerenciar && podeEntregar && emAberto && (
-                <Button size="sm" onClick={() => setAtendendo(true)}>
+              {podeGerenciar && podeMudarStatus(s.status, "PRONTA") && (
+                <Button
+                  size="sm"
+                  disabled={pending}
+                  // Fica onde estava "Aprovar": clique duplo lá não pode pular a etapa.
+                  onClick={(e) => {
+                    if (e.detail <= 1) executar(() => marcarPronta(s.id))
+                  }}
+                >
+                  <PackageCheck className="size-3.5" /> Marcar pronto
+                </Button>
+              )}
+              {podeEntregar && podeMudarStatus(s.status, "ATENDIDA") && (
+                <Button
+                  size="sm"
+                  disabled={pending}
+                  onClick={() => setAtendendo(true)}
+                >
                   <Check className="size-3.5" /> Entregar
+                </Button>
+              )}
+              {podeGerenciar && podeMudarStatus(s.status, "CANCELADA") && (
+                <Button
+                  size="sm"
+                  variant="destructive"
+                  disabled={pending}
+                  onClick={() => setCancelando(true)}
+                >
+                  <Ban className="size-3.5" /> Cancelar pedido
                 </Button>
               )}
               {pending && (
@@ -208,6 +242,29 @@ function Cartao({
               )}
             </div>
           </div>
+
+          <dl className="mb-4 grid gap-x-6 gap-y-2 text-sm sm:grid-cols-3">
+            <div className="min-w-0">
+              <dt className="text-texto-fraco">Enviado por (conta Google)</dt>
+              <dd className="break-words text-texto-forte">
+                {s.solicitante
+                  ? `${s.solicitante.nome} · ${s.solicitante.email}`
+                  : "Pedido antigo, sem identificação"}
+              </dd>
+            </div>
+            <div>
+              <dt className="text-texto-fraco">Pagamento pretendido</dt>
+              <dd className="text-texto-forte">
+                {s.formaPagamento ?? "Não informado"}
+              </dd>
+            </div>
+            {s.pedidoProducao && (
+              <div className="min-w-0">
+                <dt className="text-texto-fraco">Pedido de produção</dt>
+                <dd className="break-words text-texto-forte">{s.pedidoProducao}</dd>
+              </div>
+            )}
+          </dl>
 
           {s.observacoes && (
             <p className="mb-4 rounded-lg bg-superficie px-3 py-2 text-sm text-texto-medio">
@@ -246,10 +303,85 @@ function Cartao({
             Valor estimado:{" "}
             <strong className="text-texto-forte">{formatarBRL(s.valor)}</strong>
           </p>
+
+          <div className="mt-4 grid gap-6 border-t border-linha-suave pt-4 lg:grid-cols-2">
+            <section>
+              <h3 className="text-sm font-semibold text-texto-forte">Histórico</h3>
+              {s.historico.length === 0 ? (
+                <p className="mt-2 text-sm text-texto-fraco">
+                  Sem registros: o pedido é anterior ao histórico.
+                </p>
+              ) : (
+                <ol className="mt-2 space-y-2 text-sm">
+                  {s.historico.map((h) => (
+                    <li key={h.id}>
+                      <p className="break-words text-texto-medio">{h.descricao}</p>
+                      <p className="text-xs text-texto-fraco">
+                        {h.quando} · {h.quem}
+                      </p>
+                    </li>
+                  ))}
+                </ol>
+              )}
+            </section>
+            <section>
+              <h3 className="text-sm font-semibold text-texto-forte">
+                E-mails ao líder
+              </h3>
+              {s.emails.length === 0 ? (
+                <p className="mt-2 text-sm text-texto-fraco">Nenhum e-mail.</p>
+              ) : (
+                <ul className="mt-2 space-y-3 text-sm">
+                  {s.emails.map((e) => (
+                    <li key={e.id} className="flex items-start justify-between gap-3">
+                      <div className="min-w-0">
+                        <p className="break-words text-texto-medio">{e.assunto}</p>
+                        <p className="text-xs break-words text-texto-fraco">
+                          <span
+                            className={cn(
+                              "font-semibold",
+                              e.status === "FALHOU" && "text-destructive"
+                            )}
+                          >
+                            {ROTULO_EMAIL[e.status]}
+                          </span>{" "}
+                          · {e.quando} · {e.destinatario}
+                          {e.tentativas > 1 && ` · ${e.tentativas} tentativas`}
+                        </p>
+                        {e.erro && (
+                          <p className="text-xs text-destructive">{e.erro}</p>
+                        )}
+                      </div>
+                      {podeGerenciar && (
+                        <Button
+                          size="sm"
+                          variant="outline"
+                          disabled={pending}
+                          aria-label={`Reenviar: ${e.assunto}`}
+                          onClick={() => executar(() => reenviarEmail(e.id))}
+                        >
+                          <Mail className="size-3.5" /> Reenviar
+                        </Button>
+                      )}
+                    </li>
+                  ))}
+                </ul>
+              )}
+            </section>
+          </div>
         </div>
       )}
 
+      <CancelarDialog
+        aberto={cancelando}
+        aoFechar={() => setCancelando(false)}
+        solicitacaoId={s.id}
+        codigo={s.codigo}
+        avisaLider={s.solicitante !== null}
+      />
       <AtenderDialog
+        // Quantidades partem do pedido como está gravado agora.
+        key={s.pessoas.map((p) => p.id).join()}
         aberto={atendendo}
         aoFechar={() => setAtendendo(false)}
         solicitacaoId={s.id}

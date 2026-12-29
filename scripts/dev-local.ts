@@ -6,6 +6,9 @@
  * Sobe um Postgres descartável, aplica as migrations, cria dados fictícios e
  * abre o Next em http://localhost:3210. Logins e senhas do momento ficam em
  * .dev-local/credenciais.txt. Ctrl+C encerra tudo.
+ *
+ * O link do líder aceita o login de teste no lugar do Google, e os e-mails são
+ * gravados em .dev-local/emails em vez de enviados.
  */
 import { spawn, type ChildProcess } from "node:child_process"
 import { randomBytes } from "node:crypto"
@@ -19,6 +22,8 @@ import { subirPostgres } from "./postgres-embutido"
 const PORTA = "3210"
 const PASTA = path.join(RAIZ, ".dev-local")
 const CREDENCIAIS = path.join(PASTA, "credenciais.txt")
+const EMAILS = path.join(PASTA, "emails")
+const DIA = 24 * 60 * 60 * 1000
 
 async function semear(): Promise<string> {
   // Import tardio: o PrismaClient lê a DATABASE_URL ao ser carregado.
@@ -49,7 +54,18 @@ async function semear(): Promise<string> {
       { cor: "Branca", tamanho: "G", quantidade: 5 },
     ],
   })
-  await fabricas.criarEvento(produto.variacoes.map((v) => v.id))
+  const evento = await fabricas.criarEvento(
+    produto.variacoes.map((v) => v.id),
+    {
+      status: "ATIVO",
+      pedidoPublicado: true,
+      pedidoAbreEm: new Date(Date.now() - DIA),
+      pedidoFechaEm: new Date(Date.now() + 30 * DIA),
+    }
+  )
+  linhas.push(
+    `PEDIDO DO LÍDER (sem senha)\n  http://localhost:${PORTA}/solicitacao/${evento.slug}\n`
+  )
   await db.$disconnect()
   return linhas.join("\n")
 }
@@ -84,12 +100,18 @@ async function main() {
       SUPABASE_URL: "",
       SUPABASE_SERVICE_ROLE_KEY: "",
       STORAGE_DIR: path.join(PASTA, "arquivos"),
+      // Nada sai desta máquina: sem Google e sem servidor de e-mail.
+      GOOGLE_CLIENT_ID: "",
+      PEDIDO_LOGIN_SIMULADO: "1",
+      EMAIL_MODO: "arquivo",
     })
+    rmSync(EMAILS, { recursive: true, force: true })
     aplicarMigrations(postgres.url)
     const credenciais = await semear()
     mkdirSync(PASTA, { recursive: true })
     writeFileSync(CREDENCIAIS, credenciais, { mode: 0o600 })
     console.log(`Logins e senhas de teste: ${CREDENCIAIS}`)
+    console.log(`E-mails que seriam enviados: ${EMAILS}`)
 
     const require = createRequire(path.join(RAIZ, "package.json"))
     next = spawn(

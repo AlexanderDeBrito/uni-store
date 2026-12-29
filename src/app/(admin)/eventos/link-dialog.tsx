@@ -35,6 +35,7 @@ export function LinkDialog({
   dataInicioInicial,
   dataFimInicial,
   statusInicial,
+  pedido,
   trigger,
 }: {
   eventoId: string
@@ -44,6 +45,13 @@ export function LinkDialog({
   dataInicioInicial: string
   dataFimInicial: string
   statusInicial: string
+  /** Link do líder; datas no formato do campo, em horário de Brasília. */
+  pedido: {
+    publicado: boolean
+    abreEm: string
+    fechaEm: string
+    maxPecas: number | null
+  }
   trigger: React.ReactElement
 }) {
   const [open, setOpen] = useState(false)
@@ -118,7 +126,7 @@ export function LinkDialog({
           </div>
 
           <div className="space-y-2">
-            <Label htmlFor="link-prazo">Link disponível até</Label>
+            <Label htmlFor="link-prazo">Link de reserva disponível até</Label>
             <Input
               id="link-prazo"
               name="prazoReserva"
@@ -126,19 +134,72 @@ export function LinkDialog({
               defaultValue={prazoInicial}
             />
             <p className="text-xs text-texto-tenue">
-              Depois desta data e hora o link expira automaticamente. Deixe em
-              branco para não expirar.
+              Vale para a reserva individual. Depois desta data e hora ela expira
+              automaticamente. Deixe em branco para não expirar.
             </p>
           </div>
 
-          {/* O card do evento mostra só o link de reserva; o do líder mora aqui
-              para não ficar sem porta de entrada. */}
-          <div className="space-y-2 rounded-xl border border-linha p-3">
-            <Label>Link da solicitação do líder</Label>
-            <p className="text-xs text-texto-tenue">
-              Nesta página o líder pede pela congregação inteira, pessoa a
-              pessoa. O link de reserva individual fica no card do evento.
+          <fieldset className="space-y-4 rounded-xl border border-linha p-3">
+            <legend className="px-1 text-sm font-semibold text-texto-forte">
+              Pedido do líder
+            </legend>
+            <p className="text-xs text-texto-fraco">
+              Nesta página o líder se identifica com o Google e pede pela
+              congregação inteira. O pedido não prende estoque. O link de reserva
+              individual fica no card do evento.
             </p>
+            <label className="flex cursor-pointer items-start gap-3 rounded-lg bg-muted p-3">
+              <input
+                type="checkbox"
+                name="pedidoPublicado"
+                defaultChecked={pedido.publicado}
+                className="mt-0.5 size-4 accent-primary"
+              />
+              <span className="text-sm">
+                <span className="font-medium text-texto-forte">
+                  Publicar o link do líder
+                </span>
+                <span className="block text-xs text-texto-fraco">
+                  Desmarcado, ninguém consegue pedir, mesmo com o endereço.
+                </span>
+              </span>
+            </label>
+            <div className="grid gap-3 sm:grid-cols-2">
+              <div className="space-y-2">
+                <Label htmlFor="link-pedido-abre">Abre em</Label>
+                <Input
+                  id="link-pedido-abre"
+                  name="pedidoAbreEm"
+                  type="datetime-local"
+                  defaultValue={pedido.abreEm}
+                />
+              </div>
+              <div className="space-y-2">
+                <Label htmlFor="link-pedido-fecha">Fecha em</Label>
+                <Input
+                  id="link-pedido-fecha"
+                  name="pedidoFechaEm"
+                  type="datetime-local"
+                  defaultValue={pedido.fechaEm}
+                />
+              </div>
+            </div>
+            <p className="text-xs text-texto-fraco">
+              Horário de Brasília. Em branco: abre ao publicar e não tem prazo.
+              Depois de fechar, o líder não altera mais o pedido.
+            </p>
+            <div className="space-y-2">
+              <Label htmlFor="link-pedido-max">Máximo de peças por pedido</Label>
+              <Input
+                id="link-pedido-max"
+                name="pedidoMaxPecas"
+                type="number"
+                inputMode="numeric"
+                min={1}
+                placeholder="Sem limite"
+                defaultValue={pedido.maxPecas ?? ""}
+              />
+            </div>
             <div className="flex flex-wrap gap-2">
               <CopiarLink
                 slug={slug}
@@ -161,7 +222,7 @@ export function LinkDialog({
                 Abrir
               </Button>
             </div>
-          </div>
+          </fieldset>
 
           {!state.ok && state.message && (
             <p className="text-sm font-medium text-destructive">

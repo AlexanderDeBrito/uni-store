@@ -18,12 +18,23 @@ export const LIMITE_ENVIO_PUBLICO: Regra = {
   bloqueioSeg: 10 * MINUTO,
 }
 
+/** Por IP nas páginas do líder: uma igreja inteira pode sair pelo mesmo IP. */
+export const LIMITE_PUBLICO_IP: Regra = { ...LIMITE_ENVIO_PUBLICO, limite: 40 }
+
 /**
  * O identificador vai em hash: é comum digitar a senha no campo de login, e ela
  * não pode ficar legível no banco.
  */
 export function chaveLimite(
-  escopo: "login" | "login-ip" | "senha-atual" | "envio",
+  escopo:
+    | "login"
+    | "login-ip"
+    | "senha-atual"
+    | "envio"
+    | "pre-login"
+    | "pedido"
+    | "pedido-ip"
+    | "acompanhamento",
   ...partes: string[]
 ): string {
   const hash = createHash("sha256").update(JSON.stringify(partes)).digest("hex")

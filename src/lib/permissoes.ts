@@ -27,7 +27,7 @@ const SO_DO_ADMIN = [
   "producao.gerenciar",
   "eventos.gerenciar",
   "reservas.gerenciar", // editar / cancelar
-  "solicitacoes.gerenciar", // status, gerar pedido, excluir
+  "solicitacoes.gerenciar", // aprovar, pronto, cancelar, e-mail, gerar pedido
   "organizacao.ver",
   "organizacao.gerenciar",
   "usuarios.gerenciar",

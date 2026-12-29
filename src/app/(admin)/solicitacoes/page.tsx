@@ -5,7 +5,9 @@ import { exigir } from "@/lib/auth"
 import { pode } from "@/lib/permissoes"
 import { descreverVariacao } from "@/lib/produto"
 import { consolidarParaProducao } from "@/lib/producao"
-import { liberarSolicitacoesVencidas } from "@/lib/vencimentos"
+import { formatarDataHora } from "@/lib/data"
+import { labelFormaPagamento } from "@/lib/constantes"
+import { ORDEM_DOS_STATUS } from "@/lib/solicitacao-status"
 import { formatarBRL } from "@/lib/money"
 import { Button } from "@/components/ui/button"
 import { PageHeader } from "@/components/layout/page-header"
@@ -14,13 +16,6 @@ import { GerarPedidoDialog } from "./gerar-pedido-dialog"
 import { ListaSolicitacoes } from "./lista-solicitacoes"
 
 export const metadata = { title: "Solicitações — UNI STORE" }
-
-const STATUS_VALIDOS: StatusSolicitacao[] = [
-  "ABERTA",
-  "EM_PRODUCAO",
-  "ATENDIDA",
-  "CANCELADA",
-]
 
 function Indicador({
   icone: Icone,
@@ -52,12 +47,13 @@ export default async function SolicitacoesPage({
   const { papel } = await exigir("solicitacoes.ver")
   const podeGerenciar = pode(papel, "solicitacoes.gerenciar")
 
-  // Solicitações de eventos que já passaram devolvem as peças ao estoque.
-  await liberarSolicitacoesVencidas()
+  // Nome de quem da equipe fez cada coisa: só para o administrador, como no
+  // histórico do estoque.
+  const veResponsavel = pode(papel, "usuarios.gerenciar")
 
   const { evento: eventoId, status } = await searchParams
   const statusFiltro =
-    status && STATUS_VALIDOS.includes(status as StatusSolicitacao)
+    status && ORDEM_DOS_STATUS.includes(status as StatusSolicitacao)
       ? (status as StatusSolicitacao)
       : undefined
 
@@ -81,6 +77,12 @@ export default async function SolicitacoesPage({
           include: { variacao: { include: { produto: true } } },
           orderBy: { pessoaNome: "asc" },
         },
+        historico: {
+          include: { usuario: { select: { nome: true } } },
+          orderBy: { criadoEm: "asc" },
+        },
+        emails: { orderBy: { criadoEm: "asc" } },
+        pedidoProducao: { select: { identificacao: true } },
       },
     }),
   ])
@@ -113,10 +115,10 @@ export default async function SolicitacoesPage({
   const eventoSelecionado = eventoId
     ? eventos.find((e) => e.id === eventoId)
     : undefined
-  const abertas = eventoSelecionado
-    ? solicitacoes.filter((s) => s.status === "ABERTA")
+  const aprovadas = eventoSelecionado
+    ? solicitacoes.filter((s) => s.status === "APROVADA")
     : []
-  const previa = abertas.length > 0 ? consolidarParaProducao(abertas) : null
+  const previa = aprovadas.length > 0 ? consolidarParaProducao(aprovadas) : null
 
   return (
     <div className="mx-auto max-w-7xl">
@@ -175,6 +177,14 @@ export default async function SolicitacoesPage({
                 }
               />
             )}
+            {podeGerenciar &&
+              !previa &&
+              eventoSelecionado &&
+              solicitacoes.some((s) => s.status === "ABERTA") && (
+                <p className="text-sm text-texto-fraco">
+                  Aprove os pedidos recebidos para gerar o pedido de produção.
+                </p>
+              )}
           </div>
           <div className="divide-y divide-linha-suave">
             {consolidado.map((c) => (
@@ -217,16 +227,48 @@ export default async function SolicitacoesPage({
           liderNome: s.liderNome,
           liderTelefone: s.liderTelefone,
           observacoes: s.observacoes,
-          criadoEm: s.criadoEm.toLocaleString("pt-BR", {
-            dateStyle: "short",
-            timeStyle: "short",
-          }),
+          criadoEm: formatarDataHora(s.criadoEm),
+          solicitante: s.solicitanteEmail
+            ? {
+                nome: s.solicitanteNome ?? s.liderNome,
+                email: s.solicitanteEmail,
+              }
+            : null,
+          formaPagamento:
+            s.formaPagamento && labelFormaPagamento(s.formaPagamento),
+          alteracoesLider: s.alteracoesLider,
+          pedidoProducao: podeGerenciar
+            ? (s.pedidoProducao?.identificacao ?? null)
+            : null,
+          historico: s.historico.map((h) => ({
+            id: h.id,
+            quando: formatarDataHora(h.criadoEm),
+            quem:
+              h.autor === "LIDER"
+                ? "Líder"
+                : h.autor === "SISTEMA"
+                  ? "Sistema"
+                  : ((veResponsavel && h.usuario?.nome) || "Equipe"),
+            descricao: h.descricao,
+          })),
+          emails: s.emails.map((e) => ({
+            id: e.id,
+            assunto: e.assunto,
+            destinatario: e.destinatario,
+            status: e.status,
+            tentativas: e.tentativas,
+            erro: e.ultimoErro,
+            quando: formatarDataHora(e.enviadoEm ?? e.ultimaTentativaEm ?? e.criadoEm),
+          })),
           totalPecas: s.itens.reduce((acc, i) => acc + i.quantidade, 0),
           totalPessoas: new Set(
             s.itens.map((i) => i.pessoaNome.trim().toLowerCase())
           ).size,
+          // O preço que o líder viu; nas antigas, sem retrato, o de hoje.
           valor: s.itens.reduce(
-            (acc, i) => acc + i.quantidade * i.variacao.produto.precoVenda,
+            (acc, i) =>
+              acc +
+              i.quantidade * (i.precoUnitario ?? i.variacao.produto.precoVenda),
             0
           ),
           pessoas: s.itens.map((i) => ({

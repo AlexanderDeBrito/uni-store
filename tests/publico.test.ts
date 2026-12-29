@@ -5,10 +5,8 @@ import { db } from "@/lib/db"
 import { MUITOS_ENVIOS } from "@/lib/envio-publico"
 import { proxy } from "@/proxy"
 import { criarReserva } from "@/server/reservas"
-import { criarSolicitacao } from "@/server/solicitacoes"
 import { definirIp } from "./helpers/cabecalhos"
 import {
-  criarCongregacao,
   criarEvento,
   criarProduto,
   criarUsuario,
@@ -100,7 +98,6 @@ describe("criarReserva", () => {
 
 describe("erro inesperado no formulário público", () => {
   it("vira mensagem genérica, com o detalhe só no log", async () => {
-    const congregacao = await criarCongregacao()
     const log = vi.spyOn(console, "error").mockImplementation(() => {})
     vi.spyOn(db, "$transaction").mockRejectedValue(new Error("TESTE interno"))
 
@@ -108,16 +105,7 @@ describe("erro inesperado no formulário público", () => {
       ok: false,
       message: GENERICA,
     })
-    expect(
-      await criarSolicitacao({
-        eventoId: evento.id,
-        congregacaoId: congregacao.id,
-        liderNome: "TESTE Líder",
-        liderTelefone: "11900000000",
-        itens: [{ pessoaNome: "TESTE Pessoa", variacaoId: liberada, quantidade: 1 }],
-      })
-    ).toEqual({ ok: false, message: GENERICA })
-    expect(log).toHaveBeenCalledTimes(2)
+    expect(log).toHaveBeenCalledTimes(1)
   })
 })
 

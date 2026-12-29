@@ -19,7 +19,17 @@ const nextConfig: NextConfig = {
   // action, e entre eles passam senhas.
   logging: { serverFunctions: false },
   async headers() {
-    return [{ source: "/:path*", headers: CABECALHOS_DE_SEGURANCA }];
+    return [
+      { source: "/:path*", headers: CABECALHOS_DE_SEGURANCA },
+      // O endereço do acompanhamento é a chave do pedido. Vem depois para vencer.
+      {
+        source: "/pedido/:token*",
+        headers: [
+          { key: "Referrer-Policy", value: "no-referrer" },
+          { key: "X-Robots-Tag", value: "noindex, nofollow" },
+        ],
+      },
+    ];
   },
 };
 

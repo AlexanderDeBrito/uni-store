@@ -14,6 +14,11 @@ Sistema de gestão de estoque, vendas e eventos para loja de vestuário jovem (U
   - Na retirada dá para **ajustar as quantidades** (reservou 10, levou 8) e **dividir o pagamento** entre dinheiro, cartão e Pix.
   - Confirmada a retirada, o estoque baixa e uma **venda é gerada** (entra na receita e no lucro).
   - **Inadimplente** (não veio buscar) devolve as peças ao disponível; reservas de eventos que já passaram são encerradas automaticamente.
+- **Pedido do líder** — link por campanha em que o líder se identifica com a conta Google e pede pela congregação inteira, uma linha por pessoa.
+  - Cada conta tem **um pedido por campanha** e pode alterá-lo até ele ser aprovado ou o prazo fechar. Entrar com o Google não cria usuário nem dá acesso ao sistema.
+  - O pedido **não segura peça** nem depende do saldo: o estoque só baixa na entrega, com a venda.
+  - Andamento: recebido → aprovado → em produção → pronto para retirada → entregue, ou cancelado com motivo. O líder recebe e-mail e acompanha por um link só dele.
+  - O link nasce fechado; o administrador publica e define a janela em **Eventos → Configurar link**.
 
 ## Stack
 
@@ -46,6 +51,24 @@ Sistema de gestão de estoque, vendas e eventos para loja de vestuário jovem (U
    A chave fica só no servidor (nunca vai ao browser). Sem ela o sistema
    funciona normalmente, apenas com os campos de upload desabilitados.
 
+   Para o **pedido do líder**, acrescente:
+
+   | Variável | Para quê |
+   |---|---|
+   | `GOOGLE_CLIENT_ID` | ID do cliente OAuth (tipo *Aplicativo da Web*) no Google Cloud, com o endereço do sistema em *Origens JavaScript autorizadas*. Sem ela o link mostra "pedidos indisponíveis" |
+   | `SMTP_HOST`, `SMTP_PORT` | servidor de e-mail; porta 465 (TLS) ou 587 (STARTTLS, padrão). Sem TLS não envia |
+   | `SMTP_USER`, `SMTP_PASS` | acesso ao servidor de e-mail |
+   | `SMTP_FROM` | remetente, no formato `Nome <endereço>` |
+   | `AUTH_URL` ou `DOMINIO` | endereço público do sistema, usado no link de acompanhamento dos e-mails |
+
+   Valor com `$` precisa ser escrito com `\$`. Sem os `SMTP_*` o pedido é gravado
+   do mesmo jeito: o e-mail aparece como "Falhou" em **Solicitações**, onde dá
+   para reenviar depois.
+
+   Só em desenvolvimento, e recusadas em produção: `PEDIDO_LOGIN_SIMULADO=1` troca o
+   Google por dois líderes de teste, e `EMAIL_MODO=arquivo` grava os e-mails em
+   `.dev-local/emails/` em vez de enviar.
+
 3. **Migração + seed** (cria o admin e dados de demonstração se o banco estiver vazio):
 
    ```bash
@@ -67,7 +90,7 @@ Sistema de gestão de estoque, vendas e eventos para loja de vestuário jovem (U
 
 ### Ambiente local descartável
 
-`npm run dev:local` sobe um PostgreSQL embutido, aplica as migrações, cria dados fictícios (prefixo `TESTE`) e abre o sistema em http://localhost:3210. Os logins e as senhas, sorteadas a cada execução, ficam em `.dev-local/credenciais.txt`. Ctrl+C encerra tudo, e a próxima execução começa do zero.
+`npm run dev:local` sobe um PostgreSQL embutido, aplica as migrações, cria dados fictícios (prefixo `TESTE`) e abre o sistema em http://localhost:3210. Os logins e as senhas, sorteadas a cada execução, ficam em `.dev-local/credenciais.txt`. O endereço do pedido do líder está no mesmo arquivo; ali o login é o de teste e os e-mails ficam em `.dev-local/emails/`. Ctrl+C encerra tudo, e a próxima execução começa do zero.
 
 ## Deploy (VPS — recomendado)
 

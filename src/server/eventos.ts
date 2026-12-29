@@ -5,7 +5,7 @@ import { z } from "zod"
 import { Prisma } from "@prisma/client"
 import { db } from "@/lib/db"
 import { exigirNaAction } from "@/lib/auth"
-import { parseDataLocal } from "@/lib/data"
+import { deCampoDataHora, parseDataLocal } from "@/lib/data"
 import type { ActionState } from "./action-state"
 
 /**
@@ -100,11 +100,34 @@ export async function salvarEvento(
   }
 
   revalidatePath("/eventos")
-  return { ok: true, message: id ? "Evento atualizado." : "Evento criado." }
+  return {
+    ok: true,
+    message: id
+      ? "Evento atualizado."
+      : "Evento criado. O link de pedido do líder nasce fechado: publique em “Configurar link”.",
+  }
 }
+
+/** Vazio = sem data; preenchido errado é recusado, nunca vira "sem prazo". */
+const dataHoraOpcional = (mensagem: string) =>
+  z.string().transform((valor, ctx) => {
+    if (valor === "") return null
+    const data = deCampoDataHora(valor)
+    if (!data) ctx.addIssue({ code: "custom", message: mensagem })
+    return data
+  })
 
 const linkSchema = z.object({
   eventoId: z.string().min(1),
+  pedidoPublicado: z.boolean(),
+  pedidoAbreEm: dataHoraOpcional("Data de abertura dos pedidos inválida"),
+  pedidoFechaEm: dataHoraOpcional("Data de fechamento dos pedidos inválida"),
+  pedidoMaxPecas: z
+    .number({ message: "Limite de peças inválido" })
+    .int("Limite de peças inválido")
+    .min(1, "O limite de peças deve ser maior que zero")
+    .max(1_000_000, "Limite de peças alto demais")
+    .nullable(),
   prazoReserva: z.string().optional(), // datetime-local: "2026-08-20T18:00"
   dataInicio: z.date({ message: "Informe a data de início" }),
   dataFim: z.string().optional(),
@@ -112,8 +135,8 @@ const linkSchema = z.object({
 })
 
 /**
- * Agenda e disponibilidade do evento: quando ele acontece, se está aberto e
- * até quando o link aceita reservas. As peças do link são escolhidas na aba
+ * Agenda e disponibilidade do evento: quando ele acontece, se está aberto, até
+ * quando o link aceita reservas e se o link do líder está publicado. As peças do link são escolhidas na aba
  * "Peças" da edição do evento.
  */
 export async function configurarLinkReserva(
@@ -123,17 +146,33 @@ export async function configurarLinkReserva(
   const acesso = await exigirNaAction("eventos.gerenciar")
   if (!acesso.ok) return acesso
 
+  const maxPecas = ((formData.get("pedidoMaxPecas") as string) ?? "").trim()
   const parsed = linkSchema.safeParse({
     eventoId: formData.get("eventoId"),
     prazoReserva: (formData.get("prazoReserva") as string) || undefined,
     dataInicio: parseDataLocal((formData.get("dataInicio") as string) ?? ""),
     dataFim: (formData.get("dataFim") as string) || undefined,
     status: formData.get("status"),
+    pedidoPublicado: formData.get("pedidoPublicado") === "on",
+    pedidoAbreEm: (formData.get("pedidoAbreEm") as string) ?? "",
+    pedidoFechaEm: (formData.get("pedidoFechaEm") as string) ?? "",
+    pedidoMaxPecas: maxPecas === "" ? null : Number(maxPecas),
   })
   if (!parsed.success) {
     return { ok: false, message: parsed.error.issues[0].message }
   }
-  const { eventoId, prazoReserva, dataInicio, dataFim, status } = parsed.data
+  const { eventoId, prazoReserva, dataInicio, dataFim, status, ...pedido } =
+    parsed.data
+  if (
+    pedido.pedidoAbreEm &&
+    pedido.pedidoFechaEm &&
+    pedido.pedidoFechaEm <= pedido.pedidoAbreEm
+  ) {
+    return {
+      ok: false,
+      message: "O fechamento dos pedidos precisa ser depois da abertura.",
+    }
+  }
 
   await db.evento.update({
     where: { id: eventoId },
@@ -143,6 +182,7 @@ export async function configurarLinkReserva(
       // datetime-local não traz fuso: interpretar como horário local.
       prazoReserva: prazoReserva ? new Date(prazoReserva) : null,
       status,
+      ...pedido,
     },
   })
 
@@ -150,7 +190,10 @@ export async function configurarLinkReserva(
   return { ok: true, message: "Configuração do link salva." }
 }
 
-/** Duplica um evento (estrutura, sem vendas/reservas), como pede o PRD. */
+/**
+ * Duplica um evento (estrutura, sem vendas/reservas), como pede o PRD. O link do
+ * líder da cópia nasce fechado, como o de todo evento novo.
+ */
 export async function duplicarEvento(id: string): Promise<ActionState> {
   const acesso = await exigirNaAction("eventos.gerenciar")
   if (!acesso.ok) return acesso

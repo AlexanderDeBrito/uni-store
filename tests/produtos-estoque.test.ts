@@ -11,7 +11,6 @@ import { CATEGORIAS_DE_CADASTRO } from "@/lib/produto"
 import { registrarAjuste, registrarEntrada } from "@/server/estoque"
 import { adicionarVariacao, criarProduto as cadastrar } from "@/server/produtos"
 import { criarReserva } from "@/server/reservas"
-import { criarSolicitacao } from "@/server/solicitacoes"
 import {
   criarCongregacao,
   criarEvento,
@@ -258,7 +257,7 @@ describe("ajuste manual", () => {
 })
 
 describe("de onde vem o reservado", () => {
-  it("lista reserva e solicitação pelo código, e a conta fecha", async () => {
+  it("lista só as reservas, pelo código, e a conta fecha", async () => {
     const { variacoes } = await criarProduto({
       usuarioId: admin.id,
       custoReferencia: 1234,
@@ -276,30 +275,27 @@ describe("de onde vem o reservado", () => {
         itens: [{ variacaoId, quantidade: 2 }],
       })
     ).toMatchObject({ ok: true })
-    expect(
-      await criarSolicitacao({
+    // Pedido de líder em aberto não segura peça nem aparece como origem.
+    await db.solicitacao.create({
+      data: {
+        codigo: "S-0001",
         eventoId: evento.id,
         congregacaoId: congregacao.id,
         liderNome: "TESTE Líder",
-        liderTelefone: "00000000000",
-        itens: [
-          { pessoaNome: "TESTE Um", variacaoId, quantidade: 1 },
-          { pessoaNome: "TESTE Dois", variacaoId, quantidade: 2 },
-        ],
-      })
-    ).toMatchObject({ ok: true })
+        itens: { create: { pessoaNome: "TESTE Um", variacaoId, quantidade: 3 } },
+      },
+    })
 
     const linhas = await consultarEstoque({})
     expect(linhas).toMatchObject([
       {
         saldo: 10,
-        reservado: 5,
-        disponivel: 5,
+        reservado: 2,
+        disponivel: 8,
         entradas: 10,
         saidas: 0,
         presas: [
-          { codigo: "R-0001", tipo: "Reserva", evento: evento.nome, quantidade: 2 },
-          { codigo: "S-0001", tipo: "Solicitação", evento: evento.nome, quantidade: 3 },
+          { codigo: "R-0001", evento: evento.nome, quantidade: 2 },
         ],
       },
     ])

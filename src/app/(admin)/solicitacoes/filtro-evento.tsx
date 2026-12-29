@@ -2,13 +2,11 @@
 
 import { usePathname, useRouter, useSearchParams } from "next/navigation"
 import { NativeSelect } from "@/components/ui/native-select"
+import { ORDEM_DOS_STATUS, STATUS_SOLICITACAO } from "@/lib/solicitacao-status"
 
 const STATUS = [
   { value: "", label: "Todos os status" },
-  { value: "ABERTA", label: "Abertas" },
-  { value: "EM_PRODUCAO", label: "Em produção" },
-  { value: "ATENDIDA", label: "Atendidas" },
-  { value: "CANCELADA", label: "Canceladas" },
+  ...ORDEM_DOS_STATUS.map((s) => ({ value: s, label: STATUS_SOLICITACAO[s] })),
 ]
 
 export function FiltrosSolicitacoes({

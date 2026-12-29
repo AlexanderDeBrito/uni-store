@@ -28,7 +28,8 @@ export function ReservadoDialog({ linha }: { linha: LinhaDeEstoque }) {
         <DialogHeader>
           <DialogTitle className="pr-8 leading-snug">{nome}</DialogTitle>
           <DialogDescription>
-            De onde vêm as peças reservadas e até quando ficam presas.
+            Reservas de evento que seguram estas peças e até quando. Pedido de
+            líder não segura estoque: a baixa é na entrega.
           </DialogDescription>
         </DialogHeader>
 
@@ -47,7 +48,7 @@ export function ReservadoDialog({ linha }: { linha: LinhaDeEstoque }) {
             >
               <div className="min-w-0">
                 <p className="font-medium text-texto-forte">
-                  {p.tipo} {p.codigo}
+                  Reserva {p.codigo}
                 </p>
                 <p className="text-texto-fraco">
                   {p.evento} · {p.validade}

@@ -40,3 +40,21 @@ export function horaDeBrasilia(dia: string, hora: string): Date | null {
   const data = new Date(`${dia}T${hora}-03:00`)
   return Number.isNaN(data.getTime()) ? null : data
 }
+
+/** Valor de um <input type="datetime-local"> lido como horário de Brasília. */
+export function deCampoDataHora(valor: string): Date | null {
+  if (!/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}$/.test(valor)) return null
+  return horaDeBrasilia(valor.slice(0, 10), `${valor.slice(11)}:00`)
+}
+
+/** O caminho de volta: "YYYY-MM-DDTHH:mm" em Brasília, ou "" sem data. */
+export function paraCampoDataHora(data: Date | null): string {
+  if (!data) return ""
+  return data
+    .toLocaleString("sv-SE", {
+      timeZone: "America/Sao_Paulo",
+      dateStyle: "short",
+      timeStyle: "short",
+    })
+    .replace(" ", "T")
+}

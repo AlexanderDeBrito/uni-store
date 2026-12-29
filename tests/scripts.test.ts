@@ -214,3 +214,61 @@ it("migration recebimentos: pedido antigo fica como estava e os itens ganham o p
     }
   )
 }, 60_000)
+
+it("migration pedido_lider: link que não estava encerrado segue aberto, protocolo continua e o reservado é só das reservas", async () => {
+  await migrar(
+    "20261229210000_pedido_lider",
+    async (banco) => {
+      await banco.$executeRaw`
+        INSERT INTO "Evento" ("id", "nome", "slug", "status", "prazoReserva", "dataInicio", "atualizadoEm")
+        VALUES ('ativo', 'TESTE Ativo', 'teste-ativo', 'ATIVO', '2030-01-01', now(), now()),
+               ('encerrado', 'TESTE Encerrado', 'teste-encerrado', 'ENCERRADO', NULL, now(), now()),
+               ('planejado', 'TESTE Planejado', 'teste-planejado', 'PLANEJADO', NULL, now(), now())
+      `
+      await banco.$executeRaw`INSERT INTO "Setor" ("id", "nome") VALUES ('s', 'TESTE Setor')`
+      await banco.$executeRaw`
+        INSERT INTO "Congregacao" ("id", "nome", "lider", "setorId") VALUES ('c', 'TESTE Cong', 'TESTE', 's')
+      `
+      await banco.$executeRaw`
+        INSERT INTO "Produto" ("id", "nome", "categoria", "precoVenda", "atualizadoEm")
+        VALUES ('p', 'TESTE Produto', 'VESTUARIO', 5000, now())
+      `
+      await banco.$executeRaw`
+        INSERT INTO "Variacao" ("id", "produtoId", "cor", "tamanho", "estoqueAtual", "estoqueReservado")
+        VALUES ('v1', 'p', 'Preta', 'M', 10, 5), ('v2', 'p', 'Preta', 'G', 10, 3)
+      `
+      await banco.$executeRaw`
+        INSERT INTO "Reserva" ("id", "codigo", "eventoId", "congregacaoId", "nome", "telefone", "status")
+        VALUES ('r1', 'R-0001', 'ativo', 'c', 'TESTE', '0', 'RESERVADA'),
+               ('r2', 'R-0002', 'ativo', 'c', 'TESTE', '0', 'CANCELADA')
+      `
+      await banco.$executeRaw`
+        INSERT INTO "ReservaItem" ("id", "reservaId", "variacaoId", "quantidade", "precoUnitario")
+        VALUES ('i1', 'r1', 'v1', 2, 5000), ('i2', 'r2', 'v1', 7, 5000)
+      `
+      await banco.$executeRaw`
+        INSERT INTO "Solicitacao" ("id", "codigo", "eventoId", "congregacaoId", "liderNome", "liderTelefone", "atualizadoEm")
+        VALUES ('a', 'S-0041', 'ativo', 'c', 'TESTE', '0', now())
+      `
+    },
+    async (banco) => {
+      expect(await banco.evento.findMany({ orderBy: { id: "asc" } })).toMatchObject([
+        { id: "ativo", pedidoPublicado: true, pedidoFechaEm: new Date("2030-01-01T00:00:00Z") },
+        { id: "encerrado", pedidoPublicado: false, pedidoFechaEm: null },
+        { id: "planejado", pedidoPublicado: true, pedidoFechaEm: null },
+      ])
+      expect(
+        await banco.variacao.findMany({ orderBy: { id: "asc" } })
+      ).toMatchObject([
+        { estoqueAtual: 10, estoqueReservado: 2 },
+        { estoqueAtual: 10, estoqueReservado: 0 },
+      ])
+      expect(await banco.solicitacao.findMany()).toMatchObject([
+        { codigo: "S-0041", status: "ABERTA", liderTelefone: "0", googleSub: null },
+      ])
+      expect(
+        await banco.$queryRaw`SELECT nextval('"Solicitacao_codigo_seq"')::int AS n`
+      ).toEqual([{ n: 42 }])
+    }
+  )
+}, 60_000)

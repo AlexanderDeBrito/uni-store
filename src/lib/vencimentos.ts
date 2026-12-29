@@ -1,9 +1,9 @@
 import { db } from "@/lib/db"
-import { liberarEstoque, liberarItensDaReserva } from "@/lib/estoque-preso"
+import { liberarItensDaReserva } from "@/lib/estoque-preso"
 
 /**
- * Encerramento automático do que ficou de eventos passados. Roda ao abrir as
- * listas de reservas e de solicitações.
+ * Encerramento automático das reservas de eventos passados. Roda ao abrir a
+ * lista de reservas. Solicitação de líder não prende estoque: não vence sozinha.
  *
  * Fora de `src/server` de propósito: lá, com "use server", viraria endpoint
  * público. Não chama `revalidatePath`, que o Next proíbe durante a renderização
@@ -36,36 +36,6 @@ export async function liberarReservasVencidas(): Promise<number> {
       await tx.reserva.update({
         where: { id: r.id },
         data: { status: "INADIMPLENTE" },
-      })
-    }
-  })
-  return vencidas.length
-}
-
-/**
- * Solta o estoque preso por solicitações abertas de eventos que já passaram.
- *
- * Sem isto um líder que pede e some deixaria a peça presa para sempre: ninguém
- * mais consegue solicitá-la e ela também nunca é entregue.
- *
- * `EM_PRODUCAO` fica de fora de propósito — já existe peça encomendada por
- * causa dela, e cancelar sozinho descasaria a solicitação do pedido.
- */
-export async function liberarSolicitacoesVencidas(): Promise<number> {
-  const vencidas = await db.solicitacao.findMany({
-    where: { status: "ABERTA", evento: eventoPassado() },
-    include: { itens: true },
-  })
-  if (vencidas.length === 0) return 0
-
-  await db.$transaction(async (tx) => {
-    for (const s of vencidas) {
-      for (const item of s.itens) {
-        await liberarEstoque(tx, item.variacaoId, item.quantidade)
-      }
-      await tx.solicitacao.update({
-        where: { id: s.id },
-        data: { status: "CANCELADA" },
       })
     }
   })

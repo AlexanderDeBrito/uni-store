@@ -9,10 +9,9 @@ import { descreverItem } from "@/lib/estoque-preso"
 import { pode } from "@/lib/permissoes"
 import { descreverVariacao } from "@/lib/produto"
 
-/** Quem está segurando peças: uma reserva ou a solicitação de um líder. */
+/** Reserva de evento segurando peças. Solicitação de líder não segura. */
 export type PecasPresas = {
   codigo: string
-  tipo: "Reserva" | "Solicitação"
   evento: string
   quantidade: number
   /** Até quando segura, em texto. */
@@ -69,7 +68,7 @@ export async function consultarEstoque(filtros: {
     .map((v) => v.id)
 
   const evento = { select: { nome: true, dataInicio: true, dataFim: true } }
-  const [movimentos, reservados, solicitados] = await Promise.all([
+  const [movimentos, reservados] = await Promise.all([
     db.movimentacaoEstoque.groupBy({
       by: ["variacaoId", "tipo"],
       where: { variacaoId: { in: ids } },
@@ -84,26 +83,13 @@ export async function consultarEstoque(filtros: {
       },
       orderBy: { reserva: { dataReserva: "asc" } },
     }),
-    // Os mesmos status que seguram estoque em src/server/solicitacoes.ts.
-    db.solicitacaoItem.findMany({
-      where: {
-        variacaoId: { in: comReserva },
-        solicitacao: { status: { in: ["ABERTA", "EM_PRODUCAO"] } },
-      },
-      select: {
-        variacaoId: true,
-        quantidade: true,
-        solicitacao: { select: { codigo: true, status: true, evento } },
-      },
-      orderBy: { solicitacao: { criadoEm: "asc" } },
-    }),
   ])
 
   const presas = new Map<string, Map<string, PecasPresas>>()
   function prender(variacaoId: string, dados: PecasPresas) {
     const daVariacao = presas.get(variacaoId) ?? new Map<string, PecasPresas>()
     presas.set(variacaoId, daVariacao)
-    // A solicitação tem uma linha por pessoa: aqui vira uma só.
+    // A mesma reserva pode ter a peça em mais de uma linha: aqui vira uma só.
     const atual = daVariacao.get(dados.codigo)
     if (atual) atual.quantidade += dados.quantidade
     else daVariacao.set(dados.codigo, dados)
@@ -111,25 +97,11 @@ export async function consultarEstoque(filtros: {
   for (const { variacaoId, quantidade, reserva } of reservados) {
     prender(variacaoId, {
       codigo: reserva.codigo,
-      tipo: "Reserva",
       evento: reserva.evento.nome,
       quantidade,
       validade: validadeDoEvento(reserva.evento),
     })
   }
-  for (const { variacaoId, quantidade, solicitacao } of solicitados) {
-    prender(variacaoId, {
-      codigo: solicitacao.codigo,
-      tipo: "Solicitação",
-      evento: solicitacao.evento.nome,
-      quantidade,
-      validade:
-        solicitacao.status === "EM_PRODUCAO"
-          ? "até a entrega (em produção, não vence sozinha)"
-          : validadeDoEvento(solicitacao.evento),
-    })
-  }
-
   const somas = new Map<string, { entradas: number; saidas: number }>()
   for (const m of movimentos) {
     const soma = somas.get(m.variacaoId) ?? { entradas: 0, saidas: 0 }

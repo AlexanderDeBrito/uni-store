@@ -7,7 +7,7 @@ import {
   obterIp,
 } from "@/lib/limite-tentativas"
 
-/** Proteções comuns aos formulários sem login (reserva e solicitação). */
+/** Proteções comuns aos formulários públicos (reserva e pedido do líder). */
 
 export const MUITOS_ENVIOS =
   "Muitos envios em pouco tempo. Aguarde alguns minutos e tente novamente."

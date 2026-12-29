@@ -1,10 +1,19 @@
 import Link from "next/link"
-import { CalendarDays, Link2, MapPin, Plus, Ticket } from "lucide-react"
+import {
+  CalendarDays,
+  ClipboardList,
+  Link2,
+  MapPin,
+  Plus,
+  Ticket,
+} from "lucide-react"
 import { db } from "@/lib/db"
 import { exigir } from "@/lib/auth"
 import { pode } from "@/lib/permissoes"
 import { formatarBRL } from "@/lib/money"
 import { STATUS_EVENTO } from "@/lib/constantes"
+import { situacaoDaCampanha } from "@/lib/campanha"
+import { formatarDataHora, paraCampoDataHora } from "@/lib/data"
 import { descreverVariacao } from "@/lib/produto"
 import { Button } from "@/components/ui/button"
 import { PageHeader } from "@/components/layout/page-header"
@@ -24,6 +33,20 @@ function paraInputDataHora(data: Date | null): string {
   if (!data) return ""
   const local = new Date(data.getTime() - data.getTimezoneOffset() * 60000)
   return local.toISOString().slice(0, 16)
+}
+
+/** Situação do link de pedido do líder, para o cartão do evento. */
+function descreverLinkDoLider(
+  evento: Parameters<typeof situacaoDaCampanha>[0] & object,
+  pecas: number
+): string {
+  if (!evento.pedidoPublicado) return "Pedido do líder: link não publicado"
+  const campanha = situacaoDaCampanha(evento)
+  if (!campanha.aberta) return `Pedido do líder: ${campanha.texto}`
+  if (pecas === 0) return "Pedido do líder: publicado, mas sem peças para escolher"
+  return evento.pedidoFechaEm
+    ? `Pedido do líder: aberto até ${formatarDataHora(evento.pedidoFechaEm)}`
+    : "Pedido do líder: aberto, sem prazo para fechar"
 }
 
 export default async function EventosPage() {
@@ -94,6 +117,7 @@ export default async function EventosPage() {
             const linkExpirado =
               e.prazoReserva !== null && e.prazoReserva < new Date()
             const produtosNoLink = e.produtos.length
+            const linkDoLider = descreverLinkDoLider(e, produtosNoLink)
 
             return (
               <div key={e.id} className="card-surface p-5">
@@ -151,6 +175,10 @@ export default async function EventosPage() {
                           : `${produtosNoLink} peça(s) no link · sem prazo de expiração`}
                   </span>
                 </div>
+                <p className="mt-2 flex items-center gap-1.5 rounded-xl bg-muted px-3 py-2.5 text-xs font-medium text-texto-medio">
+                  <ClipboardList className="size-3.5 shrink-0" />
+                  {linkDoLider}
+                </p>
 
                 <div className="mt-4 grid grid-cols-4 gap-3 border-t border-linha-suave pt-4">
                   <div>
@@ -181,6 +209,12 @@ export default async function EventosPage() {
                       dataInicioInicial={paraInputData(e.dataInicio)}
                       dataFimInicial={paraInputData(e.dataFim)}
                       statusInicial={e.status}
+                      pedido={{
+                        publicado: e.pedidoPublicado,
+                        abreEm: paraCampoDataHora(e.pedidoAbreEm),
+                        fechaEm: paraCampoDataHora(e.pedidoFechaEm),
+                        maxPecas: e.pedidoMaxPecas,
+                      }}
                       trigger={
                         <Button size="sm" className="rounded-xl">
                           <Link2 className="size-4" /> Configurar link

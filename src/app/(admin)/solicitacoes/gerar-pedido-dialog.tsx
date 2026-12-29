@@ -67,7 +67,7 @@ export function GerarPedidoDialog({
             <Factory className="size-5" /> Gerar pedido de produção
           </DialogTitle>
           <DialogDescription>
-            {eventoNome} — as solicitações abertas viram um pedido só, somadas
+            {eventoNome} — as solicitações aprovadas viram um pedido só, somadas
             por modelo, cor e tamanho.
           </DialogDescription>
         </DialogHeader>

@@ -92,7 +92,8 @@ export function EventoDialog({
           <Label htmlFor="ev-inicio">Data de início *</Label>
           <Input id="ev-inicio" name="dataInicio" type="date" required />
           <p className="text-xs text-texto-tenue">
-            Depois de criado, as datas e o status ficam em “Configurar link”.
+            Depois de criado, as datas e o status ficam em “Configurar link”. O
+            link de pedido do líder nasce fechado: é lá que você publica.
           </p>
         </div>
       )}
