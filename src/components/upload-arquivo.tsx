@@ -183,7 +183,7 @@ export function UploadArquivo({
       {erro && <p className="text-xs font-medium text-destructive">{erro}</p>}
       {!disponivel && (
         <p className="text-xs text-destructive">
-          Upload indisponível: falta configurar SUPABASE_SERVICE_ROLE_KEY.
+          Envio de arquivos indisponível no momento. Avise quem cuida do sistema.
         </p>
       )}
     </div>

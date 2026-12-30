@@ -78,6 +78,11 @@ export async function PUT(req: Request, ctx: Ctx) {
   }
 
   await mkdir(path.dirname(alvo.absoluto), { recursive: true })
-  await writeFile(alvo.absoluto, dados, { flag: "wx" }) // nunca sobrescreve
+  try {
+    await writeFile(alvo.absoluto, dados, { flag: "wx" }) // nunca sobrescreve
+  } catch (e) {
+    if ((e as NodeJS.ErrnoException).code !== "EEXIST") throw e
+    return new Response("Este arquivo já foi enviado", { status: 409 })
+  }
   return new Response(null, { status: 200 })
 }

@@ -15,6 +15,8 @@ const CABECALHOS_DE_SEGURANCA = [
 ];
 
 const nextConfig: NextConfig = {
+  // Não anuncia a tecnologia a quem procura versão com falha conhecida.
+  poweredByHeader: false,
   // Em desenvolvimento o Next escreve no terminal os argumentos de cada server
   // action, e entre eles passam senhas.
   logging: { serverFunctions: false },

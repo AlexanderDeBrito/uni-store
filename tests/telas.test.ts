@@ -62,7 +62,7 @@ describe("mensagens em português", () => {
 
   it("regra do servidor sem mensagem própria não responde em inglês", () => {
     const lido = z.number().safeParse("x")
-    expect(lido.error?.issues[0].message).toMatch(/^Tipo inválido/)
+    expect(lido.error?.issues[0].message).toMatch(/^Entrada inválida: esperava/)
   })
 })
 

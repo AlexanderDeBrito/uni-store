@@ -153,11 +153,18 @@ describe("limite de tentativas", () => {
     expect(res.filter(Boolean)).toHaveLength(5)
   })
 
-  it("IP: Cloudflare primeiro, depois o primeiro do X-Forwarded-For", () => {
-    const encadeado = { "x-forwarded-for": "198.51.100.1, 10.0.0.1" }
-    expect(obterIp(new Headers(encadeado))).toBe("198.51.100.1")
-    expect(
-      obterIp(new Headers({ ...encadeado, "cf-connecting-ip": "203.0.113.9" }))
-    ).toBe("203.0.113.9")
+  it.each([
+    ["pela Cloudflare vale o visitante", "172.67.215.112", "203.0.113.9", "203.0.113.9"],
+    ["pela Cloudflare em IPv6 também", "2606:4700::1", "2001:db8::9", "2001:db8::9"],
+    ["direto no servidor o CF-Connecting-IP é ignorado", "198.51.100.1", "203.0.113.9", "198.51.100.1"],
+    ["vizinho da faixa da Cloudflare não é a Cloudflare", "172.80.0.1", "203.0.113.9", "172.80.0.1"],
+    ["o que vem antes na lista é invenção de quem chamou", "192.0.2.1, 198.51.100.1", null, "198.51.100.1"],
+    ["IP da Cloudflare inventado no começo não abre a porta", "172.67.215.112, 198.51.100.1", "203.0.113.9", "198.51.100.1"],
+    ["sem proxy na frente não há IP confiável", null, "203.0.113.9", "desconhecido"],
+  ])("IP: %s", (_caso, encaminhado, cloudflare, esperado) => {
+    const cabecalhos = new Headers()
+    if (encaminhado) cabecalhos.set("x-forwarded-for", encaminhado)
+    if (cloudflare) cabecalhos.set("cf-connecting-ip", cloudflare)
+    expect(obterIp(cabecalhos)).toBe(esperado)
   })
 })
