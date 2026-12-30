@@ -1,6 +1,6 @@
 import { randomInt } from "node:crypto"
 import { hash, truncates } from "bcryptjs"
-import { z } from "zod"
+import { z } from "@/lib/zod"
 import { SENHA_MINIMA } from "@/lib/constantes"
 
 /** Sem 0/O, 1/l/I: a senha provisória costuma ser ditada ou digitada à mão. */

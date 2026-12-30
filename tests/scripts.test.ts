@@ -53,6 +53,23 @@ describe("user:create", () => {
     expect(await fazerLogin(antigo.email, SENHA)).toBe(true)
   })
 
+  it("na recuperação a senha é provisória, a sessão cai e o bloqueio sai", async () => {
+    const admin = await criarUsuario({ papel: "ADMIN", senha: "TESTE-antiga" })
+    for (let i = 0; i < 6; i++) await fazerLogin(admin.email, "TESTE-errada")
+    expect(await fazerLogin(admin.email, "TESTE-antiga")).toBe(false)
+
+    await salvarAdministrador(db, { login: admin.email, senha: SENHA })
+    expect(
+      await db.usuario.findUniqueOrThrow({ where: { id: admin.id } })
+    ).toMatchObject({
+      papel: "ADMIN",
+      deveTrocarSenha: true,
+      versaoSessao: admin.versaoSessao + 1,
+    })
+    expect(await fazerLogin(admin.email, "TESTE-antiga")).toBe(false)
+    expect(await fazerLogin(admin.email, SENHA)).toBe(true)
+  })
+
   it("recusa senha curta", async () => {
     await expect(
       salvarAdministrador(db, { login: "teste", senha: "1234567" })

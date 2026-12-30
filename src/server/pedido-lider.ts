@@ -3,7 +3,7 @@
 import { randomBytes } from "node:crypto"
 import { headers } from "next/headers"
 import { revalidatePath } from "next/cache"
-import { z } from "zod"
+import { z } from "@/lib/zod"
 import type { Prisma } from "@prisma/client"
 import { db } from "@/lib/db"
 import { situacaoDaCampanha } from "@/lib/campanha"

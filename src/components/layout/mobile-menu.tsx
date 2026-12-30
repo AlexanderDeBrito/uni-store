@@ -42,7 +42,7 @@ export function MobileMenu({
       </SheetTrigger>
       <SheetContent
         side="left"
-        className="w-72 overflow-y-auto border-white/10 bg-neutral-950 p-4 text-white"
+        className="rolagem-escura w-72 border-white/10 bg-neutral-950 p-4 text-white"
       >
         <SheetHeader className="p-0 pb-4">
           <SheetTitle className="flex items-center gap-2.5 text-left text-sm font-semibold tracking-[0.18em] text-white">

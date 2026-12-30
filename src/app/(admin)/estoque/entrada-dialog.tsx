@@ -2,6 +2,7 @@
 
 import { useState } from "react"
 import { Loader2 } from "lucide-react"
+import { CampoData } from "@/components/campo-data"
 import { Button } from "@/components/ui/button"
 import {
   Dialog,
@@ -56,7 +57,7 @@ export function EntradaDialog({
               ))}
             </NativeSelect>
           </div>
-          <div className="grid grid-cols-3 gap-3">
+          <div className="grid grid-cols-2 gap-3 sm:grid-cols-3">
             <div className="space-y-2">
               <Label htmlFor="ent-qtd">Quantidade *</Label>
               <Input
@@ -80,10 +81,9 @@ export function EntradaDialog({
             </div>
             <div className="space-y-2">
               <Label htmlFor="ent-data">Data *</Label>
-              <Input
+              <CampoData
                 id="ent-data"
                 name="data"
-                type="date"
                 defaultValue={diaDeHoje()}
                 max={diaDeHoje()}
                 required

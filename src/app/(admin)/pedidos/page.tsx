@@ -13,6 +13,7 @@ import { STATUS_PEDIDO } from "@/lib/constantes"
 import { consultarPedidos, type PedidoDaTela } from "@/lib/pedidos-consulta"
 import { pode } from "@/lib/permissoes"
 import { Button } from "@/components/ui/button"
+import { EstadoVazio } from "@/components/layout/estado-vazio"
 import { PageHeader } from "@/components/layout/page-header"
 import { ModeloDialog } from "../produtos/modelos/modelo-dialog"
 import {
@@ -41,7 +42,7 @@ function PilulaStatus({ status }: { status: PedidoDaTela["status"] }) {
 
 function Dado({ rotulo, valor }: { rotulo: string; valor: string | number }) {
   return (
-    <div>
+    <div className="min-w-0 break-words">
       <p className="eyebrow mb-0.5">{rotulo}</p>
       <p className="text-sm font-semibold">{valor}</p>
     </div>
@@ -150,7 +151,7 @@ export default async function PedidosPage() {
         }
       />
 
-      {podeGerenciar && semModelo && (
+      {podeGerenciar && semModelo && pedidos.length > 0 && (
         <div className="card-surface mb-6 flex flex-wrap items-center gap-3 p-4">
           <AlertTriangle className="size-5 shrink-0 text-texto-fraco" />
           <p className="min-w-0 flex-1 basis-60 text-sm text-texto-medio">
@@ -185,12 +186,39 @@ export default async function PedidosPage() {
       )}
 
       {pedidos.length === 0 ? (
-        <div className="card-surface flex flex-col items-center gap-3 py-16 text-center">
-          <ClipboardList className="size-10 text-neutral-300" />
-          <p className="text-sm text-texto-fraco">
-            Nenhum pedido de produção registrado ainda.
-          </p>
-        </div>
+        <EstadoVazio
+          icone={ClipboardList}
+          titulo="Nenhum pedido de produção"
+          texto={
+            semModelo
+              ? "O pedido é feito por modelo de peça: cadastre o modelo primeiro."
+              : "Registre a encomenda à fábrica para acompanhar até o recebimento."
+          }
+          acao={
+            podeGerenciar &&
+            (semModelo ? (
+              <ModeloDialog
+                uploadDisponivel={uploadDisponivel}
+                trigger={
+                  <Button variant="outline" className="rounded-xl">
+                    Cadastrar modelo
+                  </Button>
+                }
+              />
+            ) : (
+              <PedidoDialog
+                modelos={modelos}
+                eventos={eventos}
+                uploadDisponivel={uploadDisponivel}
+                trigger={
+                  <Button variant="outline" className="rounded-xl">
+                    Registrar pedido
+                  </Button>
+                }
+              />
+            ))
+          }
+        />
       ) : (
         <div className="space-y-4">
           {pedidos.map((p) => (

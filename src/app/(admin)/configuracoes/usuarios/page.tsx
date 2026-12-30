@@ -5,6 +5,7 @@ import { PAPEIS } from "@/lib/constantes"
 import { formatarDataHora } from "@/lib/data"
 import { db } from "@/lib/db"
 import { Button } from "@/components/ui/button"
+import { NadaNoFiltro } from "@/components/layout/estado-vazio"
 import { PageHeader } from "@/components/layout/page-header"
 import { AcoesUsuario } from "./acoes-usuario"
 import { FiltrosUsuarios } from "./filtros-usuarios"
@@ -66,80 +67,79 @@ export default async function UsuariosPage({
 
       <FiltrosUsuarios />
 
-      <div className="card-surface overflow-hidden">
-        <div className="overflow-x-auto">
-          <table className="w-full">
-            <thead>
-              <tr>
-                <th className="th-label pl-6">Nome</th>
-                <th className="th-label">E-mail ou usuário</th>
-                <th className="th-label">Papel</th>
-                <th className="th-label">Status</th>
-                <th className="th-label">Último acesso</th>
-                <th className="th-label pr-6 text-right">Ações</th>
-              </tr>
-            </thead>
-            <tbody className="divide-y divide-linha-suave">
-              {usuarios.length === 0 && (
+      {usuarios.length === 0 ? (
+        <NadaNoFiltro icone={UserRound} titulo="Nenhum usuário neste filtro" />
+      ) : (
+        <div className="card-surface overflow-hidden">
+          <div className="overflow-x-auto">
+            <table className="w-full">
+              <thead>
                 <tr>
-                  <td
-                    colSpan={6}
-                    className="px-6 py-12 text-center text-sm text-texto-tenue"
+                  <th className="th-label pl-6">Nome</th>
+                  <th className="th-label hidden xl:table-cell">
+                    E-mail ou usuário
+                  </th>
+                  <th className="th-label">Papel</th>
+                  <th className="th-label">Status</th>
+                  <th className="th-label">Último acesso</th>
+                  <th className="th-label pr-6 text-right">Ações</th>
+                </tr>
+              </thead>
+              <tbody className="divide-y divide-linha-suave">
+                {usuarios.map(({ ultimoAcesso, ...u }) => (
+                  <tr
+                    key={u.id}
+                    className="transition-colors hover:bg-superficie-2/60"
                   >
-                    Nenhum usuário encontrado.
-                  </td>
-                </tr>
-              )}
-              {usuarios.map(({ ultimoAcesso, ...u }) => (
-                <tr
-                  key={u.id}
-                  className="transition-colors hover:bg-superficie-2/60"
-                >
-                  <td className="px-4 py-4 pl-6">
-                    <div className="flex items-center gap-2.5">
-                      <span className="flex size-8 shrink-0 items-center justify-center rounded-lg bg-muted">
-                        <UserRound className="size-4 text-texto-fraco" />
-                      </span>
-                      <span className="text-sm font-medium text-texto-forte">
-                        {u.nome}
-                        {u.id === usuarioAtualId && (
-                          <span className="font-normal text-texto-tenue">
-                            {" "}
-                            (você)
+                    <td className="px-4 py-4 pl-6">
+                      <div className="flex items-center gap-2.5">
+                        <span className="flex size-8 shrink-0 items-center justify-center rounded-lg bg-muted">
+                          <UserRound className="size-4 text-texto-fraco" />
+                        </span>
+                        <span className="min-w-0 text-sm font-medium text-texto-forte">
+                          {u.nome}
+                          {u.id === usuarioAtualId && (
+                            <span className="font-normal text-texto-tenue">
+                              {" "}
+                              (você)
+                            </span>
+                          )}
+                          <span className="block text-xs font-normal break-all text-texto-fraco xl:hidden">
+                            {u.email}
                           </span>
-                        )}
+                        </span>
+                      </div>
+                    </td>
+                    <td className="hidden px-4 py-4 text-sm text-texto-medio xl:table-cell">
+                      {u.email}
+                    </td>
+                    <td className="px-4 py-4 text-sm text-texto-medio">
+                      {PAPEIS[u.papel]}
+                    </td>
+                    <td className="px-4 py-4">
+                      <span
+                        className={`rounded-full px-2.5 py-1 text-xs font-semibold ${
+                          u.ativo
+                            ? "bg-neutral-900 text-white"
+                            : "bg-muted text-texto-tenue"
+                        }`}
+                      >
+                        {u.ativo ? "Ativo" : "Revogado"}
                       </span>
-                    </div>
-                  </td>
-                  <td className="px-4 py-4 text-sm text-texto-medio">
-                    {u.email}
-                  </td>
-                  <td className="px-4 py-4 text-sm text-texto-medio">
-                    {PAPEIS[u.papel]}
-                  </td>
-                  <td className="px-4 py-4">
-                    <span
-                      className={`rounded-full px-2.5 py-1 text-xs font-semibold ${
-                        u.ativo
-                          ? "bg-neutral-900 text-white"
-                          : "bg-muted text-texto-tenue"
-                      }`}
-                    >
-                      {u.ativo ? "Ativo" : "Revogado"}
-                    </span>
-                  </td>
-                  <td className="px-4 py-4 text-sm whitespace-nowrap text-texto-fraco">
-                    {ultimoAcesso ? formatarDataHora(ultimoAcesso) : "Nunca"}
-                  </td>
-                  <td className="px-4 py-4 pr-6">
-                    <AcoesUsuario usuario={u} ehVoce={u.id === usuarioAtualId} />
-                  </td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
+                    </td>
+                    <td className="px-4 py-4 text-sm whitespace-nowrap text-texto-fraco">
+                      {ultimoAcesso ? formatarDataHora(ultimoAcesso) : "Nunca"}
+                    </td>
+                    <td className="px-4 py-4 pr-6">
+                      <AcoesUsuario usuario={u} ehVoce={u.id === usuarioAtualId} />
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
         </div>
-      </div>
+      )}
     </div>
   )
 }

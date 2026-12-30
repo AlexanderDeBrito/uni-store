@@ -102,7 +102,15 @@ Para criar um administrador, ou recuperar o acesso de um usuário: `npm run user
 
 ### Recuperar o acesso do administrador
 
-Quem esquece a senha pede a um administrador, que a redefine em **Configurações → Usuários e acessos**. Se nenhum administrador consegue entrar, não há recuperação pela tela, de propósito: rode o `user:create` acima no servidor com o login do administrador. Ele troca a senha, reativa o acesso e derruba as sessões abertas, mas não muda o papel de quem já existe — se o login for de um operador, use um login novo para criar outro administrador.
+Quem esquece a senha pede a um administrador, que a redefine em **Configurações → Usuários e acessos**. Se nenhum administrador consegue entrar, não há recuperação pela tela, de propósito: rode o `user:create` acima no servidor com o login do administrador. A senha digitada ali é provisória: o sistema pede outra no primeiro acesso. O comando também reativa o acesso, derruba as sessões abertas, tira o bloqueio por excesso de tentativas e deixa registro no histórico do usuário, como "Script no servidor". Ele não muda o papel de quem já existe — se o login for de um operador, use um login novo para criar outro administrador.
+
+```bash
+# Na VPS em stack (o que está no ar hoje). O -it é necessário: a senha é pedida no terminal.
+docker exec -it $(docker ps -q -f name=unistore_loja.) npm run user:create -- <login do administrador>
+
+# Em instalação por Docker Compose.
+docker compose exec app npm run user:create -- <login do administrador>
+```
 
 ## Deploy (Vercel — legado)
 

@@ -2,8 +2,8 @@
 
 import { useActionState } from "react"
 import { Loader2 } from "lucide-react"
+import { CampoSenha } from "@/components/campo-senha"
 import { Button } from "@/components/ui/button"
-import { Input } from "@/components/ui/input"
 import { Label } from "@/components/ui/label"
 import { SENHA_MINIMA } from "@/lib/constantes"
 import { estadoInicial, type ActionState } from "@/server/action-state"
@@ -23,10 +23,9 @@ export function SenhaForm({
       {pedirAtual && (
         <div className="space-y-2">
           <Label htmlFor="senha-atual">Senha atual *</Label>
-          <Input
+          <CampoSenha
             id="senha-atual"
             name="atual"
-            type="password"
             autoComplete="current-password"
             required
           />
@@ -34,10 +33,9 @@ export function SenhaForm({
       )}
       <div className="space-y-2">
         <Label htmlFor="senha-nova">Nova senha *</Label>
-        <Input
+        <CampoSenha
           id="senha-nova"
           name="nova"
-          type="password"
           autoComplete="new-password"
           minLength={SENHA_MINIMA}
           aria-describedby="senha-regra"
@@ -49,10 +47,9 @@ export function SenhaForm({
       </div>
       <div className="space-y-2">
         <Label htmlFor="senha-confirmacao">Repita a nova senha *</Label>
-        <Input
+        <CampoSenha
           id="senha-confirmacao"
           name="confirmacao"
-          type="password"
           autoComplete="new-password"
           required
         />

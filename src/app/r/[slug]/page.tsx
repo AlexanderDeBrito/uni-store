@@ -1,7 +1,7 @@
 import type { Metadata } from "next"
 import { cache } from "react"
 import { CalendarDays, Clock, MapPin } from "lucide-react"
-import { formatarDataHora } from "@/lib/data"
+import { formatarData, formatarDataHora } from "@/lib/data"
 import { db } from "@/lib/db"
 import { descreverVariacao } from "@/lib/produto"
 import { RESERVA_INDISPONIVEL, situacaoDaReserva } from "@/lib/reservas"
@@ -91,9 +91,9 @@ export default async function ReservaPublicaPage({ params }: Props) {
           <div className="mt-4 flex flex-wrap items-center justify-center gap-x-4 gap-y-1 text-sm text-neutral-400">
             <span className="flex items-center gap-1.5">
               <CalendarDays className="size-4" />
-              {evento.dataInicio.toLocaleDateString("pt-BR")}
+              {formatarData(evento.dataInicio)}
               {evento.dataFim &&
-                ` – ${evento.dataFim.toLocaleDateString("pt-BR")}`}
+                ` – ${formatarData(evento.dataFim)}`}
             </span>
             {evento.local && (
               <span className="flex items-center gap-1.5">

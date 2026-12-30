@@ -1,6 +1,6 @@
 import type { PapelUsuario } from "@prisma/client"
 import { pedidoAtrasado } from "@/lib/constantes"
-import { formatarDataHora } from "@/lib/data"
+import { formatarData, formatarDataHora } from "@/lib/data"
 import { db } from "@/lib/db"
 import { podePassar, precoDoItem } from "@/lib/pedidos"
 import { pode } from "@/lib/permissoes"
@@ -64,8 +64,8 @@ export async function consultarPedidos(papel: PapelUsuario) {
       evento: p.evento?.nome ?? null,
       observacoes: p.observacoes,
       arteUrl: p.arteUrl,
-      dataPedido: p.dataPedido.toLocaleDateString("pt-BR"),
-      dataPrevisao: p.dataPrevisaoEntrega.toLocaleDateString("pt-BR"),
+      dataPedido: formatarData(p.dataPedido),
+      dataPrevisao: formatarData(p.dataPrevisaoEntrega),
       ultimoRecebimento:
         p.dataRecebimento && formatarDataHora(p.dataRecebimento),
       criadoPor: p.criadoPor?.nome ?? null,

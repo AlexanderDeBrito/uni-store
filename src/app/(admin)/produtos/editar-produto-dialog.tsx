@@ -3,6 +3,7 @@
 import { useActionState, useEffect, useState } from "react"
 import { toast } from "sonner"
 import { Loader2, Plus } from "lucide-react"
+import { FormularioDialogo } from "@/components/formulario-dialogo"
 import { Button } from "@/components/ui/button"
 import {
   Dialog,
@@ -41,21 +42,10 @@ export function EditarProdutoDialog({
   trigger: React.ReactElement
 }) {
   const [open, setOpen] = useState(false)
-  const [state, action, pending] = useActionState(
-    atualizarProduto,
-    estadoInicial
-  )
   const [novaState, novaAction, novaPending] = useActionState(
     adicionarVariacao,
     estadoInicial
   )
-
-  useEffect(() => {
-    if (state.ok && state.message) {
-      toast.success(state.message)
-      setOpen(false)
-    }
-  }, [state])
 
   useEffect(() => {
     if (novaState.ok && novaState.message) toast.success(novaState.message)
@@ -76,7 +66,10 @@ export function EditarProdutoDialog({
           </DialogDescription>
         </DialogHeader>
 
-        <form action={action} className="space-y-4">
+        <FormularioDialogo
+          acao={atualizarProduto}
+          aoFechar={() => setOpen(false)}
+        >
           <input type="hidden" name="id" value={produto.id} />
 
           <div className="space-y-2">
@@ -146,27 +139,7 @@ export function EditarProdutoDialog({
             <Switch id="e-ativo" name="ativo" defaultChecked={produto.ativo} />
             <Label htmlFor="e-ativo">Ativo</Label>
           </div>
-
-          {!state.ok && state.message && (
-            <p className="text-sm font-medium text-destructive">
-              {state.message}
-            </p>
-          )}
-
-          <div className="flex justify-end gap-2">
-            <Button
-              type="button"
-              variant="outline"
-              onClick={() => setOpen(false)}
-            >
-              Cancelar
-            </Button>
-            <Button type="submit" disabled={pending}>
-              {pending && <Loader2 className="animate-spin" />}
-              Salvar
-            </Button>
-          </div>
-        </form>
+        </FormularioDialogo>
 
         {/* Nova variação */}
         <div className="mt-2 border-t border-linha-suave pt-4">
@@ -184,7 +157,7 @@ export function EditarProdutoDialog({
 
           <form action={novaAction} className="flex items-end gap-2">
             <input type="hidden" name="produtoId" value={produto.id} />
-            <div className="flex-1 space-y-1">
+            <div className="min-w-0 flex-1 space-y-1">
               <span className="text-xs text-texto-tenue">Cor</span>
               <Input name="cor" placeholder="Bordô" />
             </div>
@@ -207,7 +180,12 @@ export function EditarProdutoDialog({
               <span className="text-xs text-texto-tenue">Qtd.</span>
               <Input name="quantidade" type="number" min={0} defaultValue={0} />
             </div>
-            <Button type="submit" variant="outline" disabled={novaPending}>
+            <Button
+              type="submit"
+              variant="outline"
+              disabled={novaPending}
+              aria-label="Adicionar variação"
+            >
               {novaPending ? (
                 <Loader2 className="size-4 animate-spin" />
               ) : (

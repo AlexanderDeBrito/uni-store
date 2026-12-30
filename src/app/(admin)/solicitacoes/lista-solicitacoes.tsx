@@ -258,7 +258,7 @@ function Cartao({
             </p>
           )}
 
-          <div className="overflow-hidden rounded-xl bg-superficie">
+          <div className="overflow-x-auto rounded-xl bg-superficie">
             <table className="w-full">
               <thead>
                 <tr>
@@ -388,25 +388,10 @@ function Cartao({
 
 export function ListaSolicitacoes({
   solicitacoes,
-  filtrou,
   ...permissoes
 }: {
   solicitacoes: SolicitacaoView[]
-  /** Muda o texto do vazio: nada no filtro ou nenhum pedido ainda. */
-  filtrou: boolean
 } & Permissoes) {
-  if (solicitacoes.length === 0) {
-    return (
-      <div className="card-surface px-6 py-16 text-center">
-        <p className="text-sm text-texto-tenue">
-          {filtrou
-            ? "Nenhuma solicitação neste filtro. Mude a busca ou limpe os filtros."
-            : "Nenhuma solicitação ainda. Publique o link de pedido na tela de Eventos e envie aos líderes."}
-        </p>
-      </div>
-    )
-  }
-
   return (
     <div className="space-y-3">
       {solicitacoes.map((s) => (

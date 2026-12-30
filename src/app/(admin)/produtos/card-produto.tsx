@@ -41,7 +41,7 @@ export type ProdutoCard = {
 
 function Campo({ rotulo, valor }: { rotulo: string; valor: string }) {
   return (
-    <div>
+    <div className="min-w-0 break-words">
       <p className="eyebrow mb-0.5">{rotulo}</p>
       <p className="text-sm text-texto-forte">{valor}</p>
     </div>
@@ -69,7 +69,7 @@ export function CardProduto({
 
   return (
     <>
-      <div className="card-surface flex flex-col overflow-hidden">
+      <div className="card-surface flex min-w-0 flex-col overflow-hidden">
         <button
           type="button"
           onClick={() => setAberto(true)}
@@ -91,7 +91,7 @@ export function CardProduto({
           <button
             type="button"
             onClick={() => setAberto(true)}
-            className="text-left"
+            className="min-w-0 text-left"
           >
             <p
               className="truncate font-semibold text-texto-forte hover:underline"
@@ -109,7 +109,7 @@ export function CardProduto({
               {produto.variacoes.slice(0, 4).map((v) => (
                 <span
                   key={v.id}
-                  className={`rounded-md px-1.5 py-0.5 text-[11px] font-medium ${
+                  className={`max-w-full truncate rounded-md px-1.5 py-0.5 text-[11px] font-medium ${
                     v.estoqueAtual - v.estoqueReservado <= 0
                       ? "bg-destructive/10 text-destructive"
                       : "bg-muted text-texto-medio"
@@ -127,7 +127,7 @@ export function CardProduto({
             </div>
           )}
 
-          <div className="mt-auto flex items-center justify-between gap-2 pt-4">
+          <div className="mt-auto flex flex-wrap items-center justify-between gap-2 pt-4">
             <span className="flex items-center gap-1.5 text-xs text-texto-fraco">
               <Boxes className="size-3.5" />
               {disponivel} disp.

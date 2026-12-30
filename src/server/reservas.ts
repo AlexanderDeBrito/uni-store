@@ -1,7 +1,7 @@
 "use server"
 
 import { revalidatePath } from "next/cache"
-import { z } from "zod"
+import { z } from "@/lib/zod"
 import { db } from "@/lib/db"
 import { exigirNaAction } from "@/lib/auth"
 import { limparCpf, validarCpf } from "@/lib/cpf"

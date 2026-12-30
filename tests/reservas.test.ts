@@ -330,6 +330,20 @@ describe("configurar os links", () => {
     }
   )
 
+  it("recusa término antes do início e aceita no mesmo dia", async () => {
+    comoUsuario(admin)
+    const { id } = await aberto()
+    const antes = await db.evento.findUniqueOrThrow({ where: { id } })
+
+    expect(await configurar(id, { dataFim: "2030-01-14" })).toMatchObject({
+      ok: false,
+      message: expect.stringMatching(/término/),
+    })
+    expect(await db.evento.findUniqueOrThrow({ where: { id } })).toEqual(antes)
+
+    expect((await configurar(id, { dataFim: "2030-01-15" })).ok).toBe(true)
+  })
+
   it("grava publicação e limites, e recusa valor inválido", async () => {
     comoUsuario(admin)
     const { id } = await criarEvento([variacaoId])

@@ -162,7 +162,7 @@ export function ReservaForm({
         />
       </div>
 
-      <div className="grid grid-cols-2 gap-3">
+      <div className="grid gap-3 sm:grid-cols-2">
         <div className="space-y-2">
           <Label htmlFor="r-tel">Telefone *</Label>
           <Input
@@ -185,7 +185,7 @@ export function ReservaForm({
         </div>
       </div>
 
-      <div className="grid grid-cols-2 gap-3">
+      <div className="grid gap-3 sm:grid-cols-2">
         <div className="space-y-2">
           <Label htmlFor="r-setor">Setor</Label>
           <NativeSelect
@@ -238,7 +238,7 @@ export function ReservaForm({
           return (
             <div key={index} className="space-y-1">
               <div className="flex items-end gap-2">
-                <div className="flex-1">
+                <div className="min-w-0 flex-1">
                   <NativeSelect
                     value={item.produtoId}
                     onChange={(e) =>
@@ -257,7 +257,7 @@ export function ReservaForm({
                     ))}
                   </NativeSelect>
                 </div>
-                <div className="w-20">
+                <div className="w-16 sm:w-20">
                   <InputNumero
                     min={1}
                     max={produto?.disponivel}

@@ -1,7 +1,7 @@
 "use server"
 
 import { revalidatePath } from "next/cache"
-import { z } from "zod"
+import { z } from "@/lib/zod"
 import { Prisma, type PapelUsuario } from "@prisma/client"
 import { SEM_PERMISSAO, exigirNaAction } from "@/lib/auth"
 import { PAPEIS } from "@/lib/constantes"

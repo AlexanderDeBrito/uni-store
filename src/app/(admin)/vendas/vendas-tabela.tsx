@@ -25,7 +25,7 @@ function formasUsadas(v: VendaLinha): string {
 
 function Campo({ rotulo, valor }: { rotulo: string; valor: string }) {
   return (
-    <div>
+    <div className="min-w-0 break-words">
       <p className="eyebrow mb-0.5">{rotulo}</p>
       <p className="text-sm text-texto-forte">{valor}</p>
     </div>
@@ -72,16 +72,6 @@ export function VendasTabela({
               </tr>
             </thead>
             <tbody className="divide-y divide-linha-suave">
-              {vendas.length === 0 && (
-                <tr>
-                  <td
-                    colSpan={8}
-                    className="px-6 py-12 text-center text-sm text-texto-tenue"
-                  >
-                    Nenhuma venda encontrada.
-                  </td>
-                </tr>
-              )}
               {vendas.map((v) => (
                 <tr
                   key={v.id}
@@ -138,7 +128,7 @@ export function VendasTabela({
                       {formasUsadas(v)}
                     </span>
                   </td>
-                  <td className="px-4 py-4 text-right text-sm font-bold text-texto-forte">
+                  <td className="px-4 py-4 text-right text-sm font-bold whitespace-nowrap text-texto-forte">
                     {formatarBRL(v.total)}
                   </td>
                   {veLucro && (

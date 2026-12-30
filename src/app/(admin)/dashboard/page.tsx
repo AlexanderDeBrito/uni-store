@@ -8,15 +8,17 @@ import {
   ShoppingCart,
   TrendingUp,
 } from "lucide-react"
-import { inicioDeHoje } from "@/lib/data"
+import { formatarData, formatarDiaDoInstante, inicioDeHoje } from "@/lib/data"
 import { db } from "@/lib/db"
 import { exigir } from "@/lib/auth"
 import { pode } from "@/lib/permissoes"
 import { formatarBRL } from "@/lib/money"
+import { primeirosPassos } from "@/lib/primeiros-passos"
 import { PEDIDO_ABERTO, labelFormaPagamento } from "@/lib/constantes"
 import { Button } from "@/components/ui/button"
 import { PageHeader } from "@/components/layout/page-header"
 import { StatCard } from "@/components/layout/stat-card"
+import { PrimeirosPassos } from "./primeiros-passos"
 
 export const metadata = { title: "Dashboard — UNI STORE" }
 
@@ -68,6 +70,9 @@ export default async function DashboardPage() {
         : [],
     ])
 
+  // Só na loja que ainda não vendeu: depois disso o checklist não ajuda.
+  const passos = ultimasVendas.length === 0 ? await primeirosPassos(papel) : []
+
   // Modelo mais vendido: soma as quantidades de todas as variações do modelo.
   const variacoes = await db.variacao.findMany({
     where: { id: { in: porProduto.map((p) => p.variacaoId) } },
@@ -92,6 +97,7 @@ export default async function DashboardPage() {
           day: "numeric",
           month: "long",
           year: "numeric",
+          timeZone: "America/Sao_Paulo",
         })}
         acao={
           <Button
@@ -103,6 +109,8 @@ export default async function DashboardPage() {
           </Button>
         }
       />
+
+      {passos.length > 0 && <PrimeirosPassos passos={passos} />}
 
       {atrasados.length > 0 && (
         <Link
@@ -120,7 +128,7 @@ export default async function DashboardPage() {
                 .slice(0, 2)
                 .map(
                   (p) =>
-                    `${p.identificacao} (previsto ${p.dataPrevisaoEntrega.toLocaleDateString("pt-BR")})`
+                    `${p.identificacao} (previsto ${formatarData(p.dataPrevisaoEntrega)})`
                 )
                 .join(" · ")}
               {atrasados.length > 2 && " …"} — confirme o recebimento.
@@ -174,7 +182,7 @@ export default async function DashboardPage() {
           destaque
         />
 
-        <div className="card-surface overflow-hidden lg:col-span-2">
+        <div className="card-surface min-w-0 overflow-hidden lg:col-span-2">
           <div className="flex items-center justify-between border-b border-linha-suave px-6 py-5">
             <div>
               <h2 className="text-base font-semibold text-texto-forte">
@@ -191,72 +199,68 @@ export default async function DashboardPage() {
               Ver todas →
             </Link>
           </div>
-          <div className="overflow-x-auto">
-            <table className="w-full">
-              <thead>
-                <tr>
-                  <th className="th-label pl-6">Data</th>
-                  <th className="th-label">Cliente</th>
-                  <th className="th-label hidden md:table-cell">Itens</th>
-                  <th className="th-label">Pagamento</th>
-                  <th className="th-label pr-6 text-right">Total</th>
-                </tr>
-              </thead>
-              <tbody className="divide-y divide-linha-suave">
-                {ultimasVendas.length === 0 && (
+          {ultimasVendas.length === 0 ? (
+            <p className="px-6 py-10 text-center text-sm text-texto-fraco">
+              Nenhuma venda registrada ainda. Use “Nova venda” para começar.
+            </p>
+          ) : (
+            <div className="overflow-x-auto">
+              <table className="w-full">
+                <thead>
                   <tr>
-                    <td
-                      colSpan={5}
-                      className="px-6 py-10 text-center text-sm text-texto-tenue"
-                    >
-                      Nenhuma venda registrada ainda.
-                    </td>
+                    <th className="th-label pl-6">Data</th>
+                    <th className="th-label">Cliente</th>
+                    <th className="th-label hidden md:table-cell">Itens</th>
+                    <th className="th-label">Pagamento</th>
+                    <th className="th-label pr-6 text-right">Total</th>
                   </tr>
-                )}
-                {ultimasVendas.map((v) => (
-                  <tr key={v.id} className="transition-colors hover:bg-superficie-2/60">
-                    <td className="px-4 py-4 pl-6 text-sm font-medium whitespace-nowrap text-texto-tenue">
-                      {v.data.toLocaleDateString("pt-BR")}
-                    </td>
-                    <td className="px-4 py-4">
-                      <div className="flex items-center gap-2.5">
-                        <span className="flex size-7 shrink-0 items-center justify-center rounded-full bg-muted text-xs font-semibold text-texto-medio">
-                          {v.clienteNome.charAt(0).toUpperCase()}
+                </thead>
+                <tbody className="divide-y divide-linha-suave">
+                  {ultimasVendas.map((v) => (
+                    <tr key={v.id} className="transition-colors hover:bg-superficie-2/60">
+                      <td className="px-4 py-4 pl-6 text-sm font-medium whitespace-nowrap text-texto-tenue">
+                        {formatarDiaDoInstante(v.data)}
+                      </td>
+                      <td className="px-4 py-4">
+                        <div className="flex items-center gap-2.5">
+                          <span className="flex size-7 shrink-0 items-center justify-center rounded-full bg-muted text-xs font-semibold text-texto-medio">
+                            {v.clienteNome.charAt(0).toUpperCase()}
+                          </span>
+                          <span className="text-sm font-medium text-texto-forte">
+                            {v.clienteNome}
+                          </span>
+                        </div>
+                      </td>
+                      <td
+                        className="hidden max-w-52 truncate px-4 py-4 text-sm text-texto-medio md:table-cell"
+                        title={v.itens
+                          .map(
+                            (i) =>
+                              `${i.quantidade}× ${i.variacao.produto.nome} ${i.variacao.cor} ${i.variacao.tamanho}`
+                          )
+                          .join(", ")}
+                      >
+                        {v.itens
+                          .map(
+                            (i) =>
+                              `${i.quantidade}× ${i.variacao.produto.nome} ${i.variacao.cor} ${i.variacao.tamanho}`
+                          )
+                          .join(", ")}
+                      </td>
+                      <td className="px-4 py-4">
+                        <span className="rounded-full border border-linha bg-superficie-2 px-2.5 py-1 text-xs font-semibold whitespace-nowrap text-texto-medio">
+                          {labelFormaPagamento(v.formaPagamento)}
                         </span>
-                        <span className="text-sm font-medium text-texto-forte">
-                          {v.clienteNome}
-                        </span>
-                      </div>
-                    </td>
-                    <td
-                      className="hidden max-w-52 truncate px-4 py-4 text-sm text-texto-medio md:table-cell"
-                      title={v.itens
-                        .map(
-                          (i) =>
-                            `${i.quantidade}× ${i.variacao.produto.nome} ${i.variacao.cor} ${i.variacao.tamanho}`
-                        )
-                        .join(", ")}
-                    >
-                      {v.itens
-                        .map(
-                          (i) =>
-                            `${i.quantidade}× ${i.variacao.produto.nome} ${i.variacao.cor} ${i.variacao.tamanho}`
-                        )
-                        .join(", ")}
-                    </td>
-                    <td className="px-4 py-4">
-                      <span className="rounded-full border border-linha bg-superficie-2 px-2.5 py-1 text-xs font-semibold text-texto-medio">
-                        {labelFormaPagamento(v.formaPagamento)}
-                      </span>
-                    </td>
-                    <td className="px-4 py-4 pr-6 text-right text-sm font-bold text-texto-forte">
-                      {formatarBRL(v.total)}
-                    </td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-          </div>
+                      </td>
+                      <td className="px-4 py-4 pr-6 text-right text-sm font-bold whitespace-nowrap text-texto-forte">
+                        {formatarBRL(v.total)}
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          )}
         </div>
       </div>
     </div>

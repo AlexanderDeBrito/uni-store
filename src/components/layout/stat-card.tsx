@@ -17,7 +17,7 @@ export function StatCard({
   destaque?: boolean
 }) {
   return (
-    <div className="card-surface flex flex-col gap-4 p-5">
+    <div className="card-surface flex min-w-0 flex-col gap-4 p-5">
       <div className="flex items-start justify-between">
         <div
           className={`flex size-10 items-center justify-center rounded-xl ${
@@ -34,9 +34,9 @@ export function StatCard({
           </span>
         )}
       </div>
-      <div>
+      <div className="min-w-0">
         <p className="eyebrow mb-1 tracking-wider">{etiqueta}</p>
-        <p className="text-2xl font-bold text-texto-forte">{valor}</p>
+        <p className="text-2xl font-bold break-words text-texto-forte">{valor}</p>
         {detalhe && <p className="mt-1 text-xs text-texto-tenue">{detalhe}</p>}
       </div>
     </div>

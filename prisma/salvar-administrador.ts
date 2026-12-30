@@ -1,12 +1,14 @@
 import type { PapelUsuario, PrismaClient } from "@prisma/client"
 import { hash } from "bcryptjs"
+import { chaveLimite } from "../src/lib/limite-tentativas"
 import { buscarUsuarioPorLogin } from "../src/lib/usuarios"
 
 export const SENHA_MINIMA = 8
 
 /**
- * Cria um administrador ou recupera o acesso de quem já existe: troca a senha,
- * reativa e derruba as sessões abertas. O papel de quem já existe NÃO muda.
+ * Cria um administrador ou recupera o acesso de quem já existe: põe uma senha
+ * provisória (trocada no primeiro acesso), reativa, derruba as sessões abertas e
+ * tira o bloqueio por tentativas. O papel de quem já existe NÃO muda.
  */
 export async function salvarAdministrador(
   db: PrismaClient,
@@ -42,7 +44,7 @@ export async function salvarAdministrador(
       senhaHash,
       ...(nome && { nome }),
       ativo: true,
-      deveTrocarSenha: false,
+      deveTrocarSenha: true,
       versaoSessao: { increment: 1 },
       auditoriasSofridas: {
         create: {
@@ -51,6 +53,10 @@ export async function salvarAdministrador(
         },
       },
     },
+  })
+  // Quem esqueceu a senha costuma chegar aqui já bloqueado por errar demais.
+  await db.limiteTentativa.deleteMany({
+    where: { chave: chaveLimite("login", atualizado.email.toLowerCase()) },
   })
   return { criado: false, login: atualizado.email, papel: atualizado.papel }
 }

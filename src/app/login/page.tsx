@@ -103,9 +103,9 @@ export default async function LoginPage({
           <LoginForm />
 
           <p className="mt-7 text-center text-xs tracking-[0.02em] text-[#8A8A8A]">
-            Esqueceu a senha? Peça a um administrador para redefinir.
+            Esqueceu a senha? Peça a um administrador.
           </p>
-          <p className="mt-2 text-center text-xs tracking-[0.02em] text-[#5A5A5A]">
+          <p className="mt-2 text-center text-xs tracking-[0.02em] text-[#8A8A8A]">
             Acesso restrito à equipe
           </p>
         </div>

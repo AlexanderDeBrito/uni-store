@@ -1,8 +1,9 @@
 "use client"
 
-import { useActionState, useState } from "react"
-import { toast } from "sonner"
-import { Link2, Loader2 } from "lucide-react"
+import { useState } from "react"
+import { Link2 } from "lucide-react"
+import { CampoData } from "@/components/campo-data"
+import { FormularioDialogo } from "@/components/formulario-dialogo"
 import { Button } from "@/components/ui/button"
 import {
   Dialog,
@@ -16,7 +17,6 @@ import { Input } from "@/components/ui/input"
 import { Label } from "@/components/ui/label"
 import { NativeSelect } from "@/components/ui/native-select"
 import { O_QUE_E } from "@/lib/constantes"
-import { estadoInicial } from "@/server/action-state"
 import { CopiarLink } from "./copiar-link"
 import { configurarLinkReserva } from "@/server/eventos"
 
@@ -63,19 +63,6 @@ export function LinkDialog({
 }) {
   const [open, setOpen] = useState(false)
 
-  // Fechar dentro da própria action evita o setState-em-effect.
-  const [state, action, pending] = useActionState(async (
-    prev: typeof estadoInicial,
-    formData: FormData
-  ) => {
-    const res = await configurarLinkReserva(prev, formData)
-    if (res.ok) {
-      toast.success(res.message)
-      setOpen(false)
-    }
-    return res
-  }, estadoInicial)
-
   return (
     <Dialog open={open} onOpenChange={setOpen}>
       <DialogTrigger render={trigger} />
@@ -90,26 +77,27 @@ export function LinkDialog({
           </DialogDescription>
         </DialogHeader>
 
-        <form action={action} className="space-y-5">
+        <FormularioDialogo
+          acao={configurarLinkReserva}
+          aoFechar={() => setOpen(false)}
+        >
           <input type="hidden" name="eventoId" value={eventoId} />
 
-          <div className="grid grid-cols-2 gap-3">
+          <div className="grid gap-3 sm:grid-cols-2">
             <div className="space-y-2">
               <Label htmlFor="link-inicio">Data de início *</Label>
-              <Input
+              <CampoData
                 id="link-inicio"
                 name="dataInicio"
-                type="date"
                 defaultValue={dataInicioInicial}
                 required
               />
             </div>
             <div className="space-y-2">
               <Label htmlFor="link-fim">Data de término</Label>
-              <Input
+              <CampoData
                 id="link-fim"
                 name="dataFim"
-                type="date"
                 defaultValue={dataFimInicial}
               />
             </div>
@@ -156,10 +144,10 @@ export function LinkDialog({
             </label>
             <div className="space-y-2">
               <Label htmlFor="link-prazo">Aceita reservas até</Label>
-              <Input
+              <CampoData
                 id="link-prazo"
                 name="prazoReserva"
-                type="datetime-local"
+                comHora
                 defaultValue={reserva.prazo}
               />
               <p className="text-xs text-texto-fraco">
@@ -225,19 +213,19 @@ export function LinkDialog({
             <div className="grid gap-3 sm:grid-cols-2">
               <div className="space-y-2">
                 <Label htmlFor="link-pedido-abre">Abre em</Label>
-                <Input
+                <CampoData
                   id="link-pedido-abre"
                   name="pedidoAbreEm"
-                  type="datetime-local"
+                  comHora
                   defaultValue={pedido.abreEm}
                 />
               </div>
               <div className="space-y-2">
                 <Label htmlFor="link-pedido-fecha">Fecha em</Label>
-                <Input
+                <CampoData
                   id="link-pedido-fecha"
                   name="pedidoFechaEm"
-                  type="datetime-local"
+                  comHora
                   defaultValue={pedido.fechaEm}
                 />
               </div>
@@ -281,27 +269,7 @@ export function LinkDialog({
               </Button>
             </div>
           </fieldset>
-
-          {!state.ok && state.message && (
-            <p className="text-sm font-medium text-destructive">
-              {state.message}
-            </p>
-          )}
-
-          <div className="flex justify-end gap-2">
-            <Button
-              type="button"
-              variant="outline"
-              onClick={() => setOpen(false)}
-            >
-              Cancelar
-            </Button>
-            <Button type="submit" disabled={pending}>
-              {pending && <Loader2 className="animate-spin" />}
-              Salvar
-            </Button>
-          </div>
-        </form>
+        </FormularioDialogo>
       </DialogContent>
     </Dialog>
   )

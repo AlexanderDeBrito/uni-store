@@ -11,6 +11,16 @@ export function parseDataLocal(valor: string, fimDoDia = false): Date | null {
   return Number.isNaN(data.getTime()) ? null : data
 }
 
+/** "28/12/2026" de um dia gravado por parseDataLocal (evento, prazo, pedido). */
+export function formatarData(data: Date): string {
+  return data.toLocaleDateString("pt-BR")
+}
+
+/** O caminho de volta do parseDataLocal: "YYYY-MM-DD", ou "" sem data. */
+export function paraCampoData(data: Date | null): string {
+  return data ? data.toLocaleDateString("sv-SE") : ""
+}
+
 const DATA_HORA = new Intl.DateTimeFormat("pt-BR", {
   dateStyle: "short",
   timeStyle: "short",
@@ -20,6 +30,11 @@ const DATA_HORA = new Intl.DateTimeFormat("pt-BR", {
 /** "28/12/2026, 14:30" no horário de Brasília, onde quer que o servidor rode. */
 export function formatarDataHora(data: Date): string {
   return DATA_HORA.format(data)
+}
+
+/** "28/12/2026": o dia em Brasília de um instante (venda, movimentação). */
+export function formatarDiaDoInstante(data: Date): string {
+  return data.toLocaleDateString("pt-BR", { timeZone: "America/Sao_Paulo" })
 }
 
 /** Hoje em Brasília, como "YYYY-MM-DD" (o formato do <input type="date">). */

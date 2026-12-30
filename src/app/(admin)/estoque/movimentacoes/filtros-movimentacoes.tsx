@@ -3,8 +3,8 @@
 import { useRef, useState } from "react"
 import { usePathname, useRouter, useSearchParams } from "next/navigation"
 import { X } from "lucide-react"
+import { CampoData } from "@/components/campo-data"
 import { Button } from "@/components/ui/button"
-import { Input } from "@/components/ui/input"
 import { Label } from "@/components/ui/label"
 import { NativeSelect } from "@/components/ui/native-select"
 import { ORIGENS_MOVIMENTACAO, TIPOS_MOVIMENTACAO } from "@/lib/constantes"
@@ -22,9 +22,10 @@ export function FiltrosMovimentacoes({
   const pathname = usePathname()
   const params = useSearchParams()
   // Só os valores de abertura: depois quem manda é o que está digitado.
-  const [inicial] = useState({
+  const [inicial, setInicial] = useState({
     de: params.get("de") ?? "",
     ate: params.get("ate") ?? "",
+    rodada: 0,
   })
   const de = useRef<HTMLInputElement>(null)
   const ate = useRef<HTMLInputElement>(null)
@@ -46,34 +47,33 @@ export function FiltrosMovimentacoes({
   }
 
   function limpar() {
-    for (const campo of [de, ate]) {
-      if (campo.current) campo.current.value = ""
-    }
-    aplicar({ tipo: "", origem: "", produto: "" })
+    // Rodada nova remonta os campos de data, agora vazios.
+    setInicial((i) => ({ de: "", ate: "", rodada: i.rodada + 1 }))
+    aplicar({ de: "", ate: "", tipo: "", origem: "", produto: "" })
   }
 
   return (
     <div className="mb-4 flex flex-wrap items-end gap-3">
       <div className="grid w-full grid-cols-2 gap-3 sm:w-80">
-        <div className="space-y-2">
+        <div className="min-w-0 space-y-2">
           <Label htmlFor="filtro-de">De</Label>
-          <Input
+          <CampoData
+            key={inicial.rodada}
             id="filtro-de"
-            ref={de}
-            type="date"
+            nativoRef={de}
             defaultValue={inicial.de}
-            onChange={() => aplicar({})}
+            aoMudar={(iso) => aplicar({ de: iso })}
             className="h-10 rounded-xl bg-superficie"
           />
         </div>
         <div className="space-y-2">
           <Label htmlFor="filtro-ate">Até</Label>
-          <Input
+          <CampoData
+            key={inicial.rodada}
             id="filtro-ate"
-            ref={ate}
-            type="date"
+            nativoRef={ate}
             defaultValue={inicial.ate}
-            onChange={() => aplicar({})}
+            aoMudar={(iso) => aplicar({ ate: iso })}
             className="h-10 rounded-xl bg-superficie"
           />
         </div>

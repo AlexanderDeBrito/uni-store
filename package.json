@@ -16,7 +16,7 @@
     "db:reset": "prisma db seed -- --reset",
     "db:studio": "prisma studio",
     "postinstall": "prisma generate",
-    "user:create": "tsx prisma/criar-usuario.ts"
+    "user:create": "tsx --env-file-if-exists=.env prisma/criar-usuario.ts"
   },
   "dependencies": {
     "@base-ui/react": "^1.6.0",

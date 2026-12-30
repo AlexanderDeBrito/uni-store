@@ -6,6 +6,11 @@ import { consultarEstoque } from "@/lib/estoque-consulta"
 import { pode } from "@/lib/permissoes"
 import { liberarReservasVencidas } from "@/lib/vencimentos"
 import { Button } from "@/components/ui/button"
+import {
+  EstadoVazio,
+  IrPara,
+  NadaNoFiltro,
+} from "@/components/layout/estado-vazio"
 import { PageHeader } from "@/components/layout/page-header"
 import { FiltrosEstoque } from "./filtros-estoque"
 import { EntradaDialog } from "./entrada-dialog"
@@ -80,90 +85,96 @@ export default async function EstoquePage({
 
       <FiltrosEstoque produtos={produtos} resultados={linhas.length} />
 
-      <div className="card-surface overflow-hidden">
-        <div className="overflow-x-auto">
-          <table className="w-full">
-            <thead>
-              <tr>
-                <th className="th-label pl-4 sm:pl-6">Produto</th>
-                <th className="th-label hidden sm:table-cell">Variação</th>
-                <th className="th-label hidden text-right lg:table-cell">
-                  Entradas
-                </th>
-                <th className="th-label hidden text-right lg:table-cell">
-                  Saídas
-                </th>
-                <th className="th-label px-2 text-right sm:px-4">Saldo</th>
-                <th className="th-label px-2 text-right sm:px-4">
-                  <span className="sm:hidden">Res.</span>
-                  <span className="hidden sm:inline">Reservado</span>
-                </th>
-                <th className="th-label pr-4 pl-2 text-right sm:pr-6 sm:pl-4">
-                  <span className="sm:hidden">Disp.</span>
-                  <span className="hidden sm:inline">Disponível</span>
-                </th>
-              </tr>
-            </thead>
-            <tbody className="divide-y divide-linha-suave">
-              {linhas.length === 0 && (
+      {linhas.length === 0 ? (
+        produtoId || q?.trim() ? (
+          <NadaNoFiltro icone={Boxes} titulo="Nenhuma variação neste filtro" />
+        ) : (
+          <EstadoVazio
+            icone={Boxes}
+            titulo="Nenhuma peça no estoque"
+            texto="O estoque nasce do cadastro do produto, com as cores e os tamanhos."
+            acao={
+              pode(papel, "produtos.gerenciar") && (
+                <IrPara href="/produtos">Cadastrar produto</IrPara>
+              )
+            }
+          />
+        )
+      ) : (
+        <div className="card-surface overflow-hidden">
+          <div className="overflow-x-auto">
+            <table className="w-full">
+              <thead>
                 <tr>
-                  <td
-                    colSpan={7}
-                    className="px-6 py-12 text-center text-sm text-texto-tenue"
-                  >
-                    Nenhuma variação encontrada. Cadastre produtos para
-                    controlar o estoque.
-                  </td>
+                  <th className="th-label pl-4 sm:pl-6">Produto</th>
+                  <th className="th-label hidden sm:table-cell">Variação</th>
+                  <th className="th-label hidden text-right lg:table-cell">
+                    Entradas
+                  </th>
+                  <th className="th-label hidden text-right lg:table-cell">
+                    Saídas
+                  </th>
+                  <th className="th-label px-2 text-right sm:px-4">Saldo</th>
+                  <th className="th-label px-2 text-right sm:px-4">
+                    <span className="sm:hidden">Res.</span>
+                    <span className="hidden sm:inline">Reservado</span>
+                  </th>
+                  <th className="th-label pr-4 pl-2 text-right sm:pr-6 sm:pl-4">
+                    <span className="sm:hidden">Disp.</span>
+                    <span className="hidden sm:inline">Disponível</span>
+                  </th>
                 </tr>
-              )}
-              {linhas.map((l) => (
-                <tr
-                  key={l.id}
-                  className="transition-colors hover:bg-superficie-2/60"
-                >
-                  <td className="py-4 pr-2 pl-4 sm:pr-4 sm:pl-6">
-                    <div className="flex items-center gap-2.5">
-                      <span className="hidden size-8 shrink-0 items-center justify-center rounded-lg bg-muted sm:flex">
-                        <Boxes className="size-4 text-texto-fraco" />
-                      </span>
-                      <div className="text-sm">
-                        <p className="font-medium text-texto-forte">
-                          {l.produto}
-                        </p>
-                        <p className="text-texto-medio sm:hidden">
-                          {l.variacao}
-                        </p>
+              </thead>
+              <tbody className="divide-y divide-linha-suave">
+                {linhas.map((l) => (
+                  <tr
+                    key={l.id}
+                    className="transition-colors hover:bg-superficie-2/60"
+                  >
+                    <td className="py-4 pr-2 pl-4 sm:pr-4 sm:pl-6">
+                      <div className="flex items-center gap-2.5">
+                        <span className="hidden size-8 shrink-0 items-center justify-center rounded-lg bg-muted sm:flex">
+                          <Boxes className="size-4 text-texto-fraco" />
+                        </span>
+                        <div className="text-sm">
+                          <p className="font-medium text-texto-forte">
+                            {l.produto}
+                          </p>
+                          <p className="text-texto-medio sm:hidden">
+                            {l.variacao}
+                          </p>
+                        </div>
                       </div>
-                    </div>
-                  </td>
-                  <td className="hidden px-4 py-4 text-sm text-texto-medio sm:table-cell">
-                    {l.variacao}
-                  </td>
-                  <td className="hidden px-4 py-4 text-right text-sm text-texto-tenue tabular-nums lg:table-cell">
-                    {l.entradas}
-                  </td>
-                  <td className="hidden px-4 py-4 text-right text-sm text-texto-tenue tabular-nums lg:table-cell">
-                    {l.saidas}
-                  </td>
-                  <td className="px-2 py-4 text-right text-sm text-texto-medio tabular-nums sm:px-4">
-                    {l.saldo}
-                  </td>
-                  <td className="px-2 py-4 text-right text-sm text-texto-fraco tabular-nums sm:px-4">
-                    {l.reservado > 0 ? <ReservadoDialog linha={l} /> : "0"}
-                  </td>
-                  <td
-                    className={`py-4 pr-4 pl-2 text-right text-sm font-bold tabular-nums sm:pr-6 sm:pl-4 ${
-                      l.disponivel <= 0 ? "text-destructive" : "text-texto-forte"
-                    }`}
-                  >
-                    {l.disponivel}
-                  </td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
+                    </td>
+                    <td className="hidden px-4 py-4 text-sm text-texto-medio sm:table-cell">
+                      {l.variacao}
+                    </td>
+                    <td className="hidden px-4 py-4 text-right text-sm text-texto-tenue tabular-nums lg:table-cell">
+                      {l.entradas}
+                    </td>
+                    <td className="hidden px-4 py-4 text-right text-sm text-texto-tenue tabular-nums lg:table-cell">
+                      {l.saidas}
+                    </td>
+                    <td className="px-2 py-4 text-right text-sm text-texto-medio tabular-nums sm:px-4">
+                      {l.saldo}
+                    </td>
+                    <td className="px-2 py-4 text-right text-sm text-texto-fraco tabular-nums sm:px-4">
+                      {l.reservado > 0 ? <ReservadoDialog linha={l} /> : "0"}
+                    </td>
+                    <td
+                      className={`py-4 pr-4 pl-2 text-right text-sm font-bold tabular-nums sm:pr-6 sm:pl-4 ${
+                        l.disponivel <= 0 ? "text-destructive" : "text-texto-forte"
+                      }`}
+                    >
+                      {l.disponivel}
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
         </div>
-      </div>
+      )}
     </div>
   )
 }

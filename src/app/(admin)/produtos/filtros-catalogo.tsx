@@ -1,75 +1,63 @@
 "use client"
 
-import { usePathname, useRouter, useSearchParams } from "next/navigation"
-import { useRef } from "react"
-import { Search } from "lucide-react"
-import { Input } from "@/components/ui/input"
+import { CampoBusca, LimparFiltros, useFiltros } from "@/components/filtros"
 import { cn } from "@/lib/utils"
 import { CATEGORIAS } from "@/lib/produto"
 
 export function FiltrosCatalogo({ resultados }: { resultados: number }) {
-  const router = useRouter()
-  const pathname = usePathname()
-  const params = useSearchParams()
-  const timer = useRef<ReturnType<typeof setTimeout> | null>(null)
+  const { params, busca, buscaInicial, aplicar, aoDigitar, limpar } = useFiltros()
 
   const categoriaAtual = params.get("categoria") ?? ""
 
-  function aplicar(chave: string, valor: string) {
-    const novo = new URLSearchParams(params)
-    if (valor) novo.set(chave, valor)
-    else novo.delete(chave)
-    router.replace(`${pathname}?${novo.toString()}`)
-  }
-
   return (
     <div className="mb-5 space-y-3">
-      <div className="flex flex-wrap gap-1.5">
-        <button
-          type="button"
-          onClick={() => aplicar("categoria", "")}
-          className={cn(
-            "rounded-full px-3.5 py-1.5 text-sm font-medium transition-colors",
-            categoriaAtual === ""
-              ? "bg-neutral-900 text-white"
-              : "bg-muted text-texto-medio hover:bg-neutral-200"
-          )}
-        >
-          Todos
-        </button>
-        {CATEGORIAS.map((c) => (
+      <div role="group" aria-labelledby="filtro-categoria" className="space-y-2">
+        <p id="filtro-categoria" className="text-sm leading-none font-medium">
+          Categoria
+        </p>
+        <div className="flex flex-wrap gap-1.5">
           <button
-            key={c.value}
             type="button"
-            onClick={() => aplicar("categoria", c.value)}
-            title={c.descricao}
+            aria-pressed={categoriaAtual === ""}
+            onClick={() => aplicar({ categoria: "" })}
             className={cn(
               "rounded-full px-3.5 py-1.5 text-sm font-medium transition-colors",
-              categoriaAtual === c.value
+              categoriaAtual === ""
                 ? "bg-neutral-900 text-white"
                 : "bg-muted text-texto-medio hover:bg-neutral-200"
             )}
           >
-            {c.label}
+            Todos
           </button>
-        ))}
+          {CATEGORIAS.map((c) => (
+            <button
+              key={c.value}
+              type="button"
+              aria-pressed={categoriaAtual === c.value}
+              onClick={() => aplicar({ categoria: c.value })}
+              title={c.descricao}
+              className={cn(
+                "rounded-full px-3.5 py-1.5 text-sm font-medium transition-colors",
+                categoriaAtual === c.value
+                  ? "bg-neutral-900 text-white"
+                  : "bg-muted text-texto-medio hover:bg-neutral-200"
+              )}
+            >
+              {c.label}
+            </button>
+          ))}
+        </div>
       </div>
 
-      <div className="flex flex-wrap items-center gap-2">
-        <div className="relative w-full sm:w-72">
-          <Search className="pointer-events-none absolute top-1/2 left-3 size-4 -translate-y-1/2 text-texto-tenue" />
-          <Input
-            placeholder="Buscar por nome do produto"
-            defaultValue={params.get("q") ?? ""}
-            onChange={(e) => {
-              const valor = e.target.value
-              if (timer.current) clearTimeout(timer.current)
-              timer.current = setTimeout(() => aplicar("q", valor), 350)
-            }}
-            className="h-10 rounded-xl bg-superficie pl-9"
-          />
-        </div>
-        <span className="ml-auto text-sm text-texto-tenue">
+      <div className="flex flex-wrap items-end gap-3">
+        <CampoBusca
+          rotulo="Nome do produto"
+          ref={busca}
+          defaultValue={buscaInicial}
+          onChange={aoDigitar}
+        />
+        <LimparFiltros onClick={limpar} />
+        <span role="status" className="ml-auto pb-2.5 text-sm text-texto-fraco">
           {resultados} produto{resultados === 1 ? "" : "s"}
         </span>
       </div>

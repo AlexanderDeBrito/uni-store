@@ -3,7 +3,6 @@
 import { useRef, useState } from "react"
 import { Check, FileText, Loader2, Upload, X } from "lucide-react"
 import { Button } from "@/components/ui/button"
-import { Input } from "@/components/ui/input"
 import { Label } from "@/components/ui/label"
 import { prepararUpload } from "@/server/upload"
 
@@ -41,9 +40,13 @@ export function UploadArquivo({
   const [enviando, setEnviando] = useState(false)
   const [erro, setErro] = useState<string | null>(null)
   const [enviado, setEnviado] = useState<ArquivoEnviado | null>(null)
+  const [escolhido, setEscolhido] = useState<string | null>(null)
 
   async function aoEscolher(arquivo: File) {
     setErro(null)
+    setEscolhido(arquivo.name)
+    // Libera escolher o mesmo arquivo de novo depois de um erro.
+    if (inputRef.current) inputRef.current.value = ""
 
     if (!TIPOS.includes(arquivo.type)) {
       setErro("Formato inválido. Use PNG, JPEG, WEBP ou PDF.")
@@ -89,12 +92,12 @@ export function UploadArquivo({
   function limpar() {
     setEnviado(null)
     setErro(null)
-    if (inputRef.current) inputRef.current.value = ""
+    setEscolhido(null)
   }
 
   return (
     <div className="space-y-2">
-      <Label htmlFor={`upload-${campoUrl}`}>{rotulo}</Label>
+      <Label id={`upload-${campoUrl}`}>{rotulo}</Label>
 
       {enviado && (
         <>
@@ -140,24 +143,31 @@ export function UploadArquivo({
           </Button>
         </div>
       ) : (
-        <div className="relative">
-          <Input
-            id={`upload-${campoUrl}`}
+        <div className="flex min-w-0 items-center gap-3">
+          {/* O campo nativo diz "Choose file" no idioma do navegador. */}
+          <input
             ref={inputRef}
             type="file"
             accept="image/png,image/jpeg,image/webp,application/pdf"
-            disabled={!disponivel || enviando}
+            hidden
             onChange={(e) => {
               const arquivo = e.target.files?.[0]
               if (arquivo) aoEscolher(arquivo)
             }}
-            className="file:mr-3 file:rounded-md file:border-0 file:bg-muted file:px-3 file:py-1 file:text-sm"
           />
-          {enviando && (
-            <span className="absolute inset-y-0 right-2.5 flex items-center gap-1.5 bg-superficie pl-2 text-xs text-texto-fraco">
-              <Loader2 className="size-3.5 animate-spin" /> enviando…
-            </span>
-          )}
+          <Button
+            type="button"
+            variant="outline"
+            disabled={!disponivel || enviando}
+            aria-describedby={`upload-${campoUrl}`}
+            onClick={() => inputRef.current?.click()}
+          >
+            {enviando ? <Loader2 className="animate-spin" /> : <Upload />}
+            {enviando ? "Enviando…" : "Escolher arquivo"}
+          </Button>
+          <span className="min-w-0 truncate text-sm text-texto-fraco">
+            {escolhido ?? "Nenhum arquivo escolhido"}
+          </span>
         </div>
       )}
 

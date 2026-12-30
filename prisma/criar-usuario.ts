@@ -1,6 +1,7 @@
 /**
- * Cria um administrador ou recupera o acesso de quem já existe (troca a senha,
- * reativa e derruba as sessões abertas). Roda no servidor.
+ * Cria um administrador ou recupera o acesso de quem já existe: a senha digitada
+ * vira provisória (o sistema pede outra no primeiro acesso), o acesso é reativado
+ * e as sessões abertas caem. Roda no servidor.
  *
  *   npm run user:create -- <login> [nome]
  *
@@ -79,7 +80,7 @@ async function main() {
     console.log(
       criado
         ? `Administrador "${salvo}" criado.`
-        : `Senha trocada e acesso reativado para "${salvo}" (papel: ${papel}).`
+        : `Senha provisória gravada e acesso reativado para "${salvo}" (papel: ${papel}, que não muda). O sistema pede uma senha nova no primeiro acesso.`
     )
   } finally {
     await db.$disconnect()

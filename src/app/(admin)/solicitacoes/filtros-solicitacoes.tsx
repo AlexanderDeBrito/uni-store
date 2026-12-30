@@ -3,6 +3,7 @@
 import { useRef, useState } from "react"
 import { usePathname, useRouter, useSearchParams } from "next/navigation"
 import { Search, X } from "lucide-react"
+import { CampoData } from "@/components/campo-data"
 import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
 import { Label } from "@/components/ui/label"
@@ -12,7 +13,7 @@ import { ORDEM_DOS_STATUS, STATUS_SOLICITACAO } from "@/lib/solicitacao-status"
 type Opcao = { id: string; nome: string }
 
 const STATUS = ORDEM_DOS_STATUS.map((s) => ({ id: s, nome: STATUS_SOLICITACAO[s] }))
-const DOS_SELETORES = ["evento", "setor", "congregacao", "status", "responsavel"]
+const AO_LIMPAR = ["de", "ate", "evento", "setor", "congregacao", "status", "responsavel"]
 
 export function FiltrosSolicitacoes({
   eventos,
@@ -29,10 +30,11 @@ export function FiltrosSolicitacoes({
   const pathname = usePathname()
   const params = useSearchParams()
   // Só os valores de abertura: depois quem manda é o que está digitado.
-  const [inicial] = useState({
+  const [inicial, setInicial] = useState({
     q: params.get("q") ?? "",
     de: params.get("de") ?? "",
     ate: params.get("ate") ?? "",
+    rodada: 0,
   })
   const busca = useRef<HTMLInputElement>(null)
   const de = useRef<HTMLInputElement>(null)
@@ -58,10 +60,10 @@ export function FiltrosSolicitacoes({
   }
 
   function limpar() {
-    for (const campo of [busca, de, ate]) {
-      if (campo.current) campo.current.value = ""
-    }
-    aplicar(Object.fromEntries(DOS_SELETORES.map((chave) => [chave, ""])))
+    if (busca.current) busca.current.value = ""
+    // Rodada nova remonta os campos de data, agora vazios.
+    setInicial((i) => ({ ...i, de: "", ate: "", rodada: i.rodada + 1 }))
+    aplicar(Object.fromEntries(AO_LIMPAR.map((chave) => [chave, ""])))
   }
 
   const setor = params.get("setor") ?? ""
@@ -120,25 +122,25 @@ export function FiltrosSolicitacoes({
       {seletor("status", "Status", "Todos os status", STATUS)}
       {seletor("responsavel", "Quem enviou", "Todas as pessoas", responsaveis)}
       <div className="grid w-full grid-cols-2 gap-3 sm:w-80">
-        <div className="space-y-2">
+        <div className="min-w-0 space-y-2">
           <Label htmlFor="filtro-de">Enviado de</Label>
-          <Input
+          <CampoData
+            key={inicial.rodada}
             id="filtro-de"
-            ref={de}
-            type="date"
+            nativoRef={de}
             defaultValue={inicial.de}
-            onChange={() => aplicar({})}
+            aoMudar={(iso) => aplicar({ de: iso })}
             className="h-10 rounded-xl bg-superficie"
           />
         </div>
         <div className="space-y-2">
           <Label htmlFor="filtro-ate">Até</Label>
-          <Input
+          <CampoData
+            key={inicial.rodada}
             id="filtro-ate"
-            ref={ate}
-            type="date"
+            nativoRef={ate}
             defaultValue={inicial.ate}
-            onChange={() => aplicar({})}
+            aoMudar={(iso) => aplicar({ ate: iso })}
             className="h-10 rounded-xl bg-superficie"
           />
         </div>

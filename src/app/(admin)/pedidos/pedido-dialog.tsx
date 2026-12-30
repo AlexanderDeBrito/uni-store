@@ -2,6 +2,7 @@
 
 import { useState } from "react"
 import { Loader2, Plus, Trash2 } from "lucide-react"
+import { CampoData } from "@/components/campo-data"
 import { Button } from "@/components/ui/button"
 import {
   Dialog,
@@ -130,20 +131,18 @@ function PedidoForm({
         </div>
         <div className="space-y-2">
           <Label htmlFor="ped-data">Data do pedido *</Label>
-          <Input
+          <CampoData
             id="ped-data"
             name="dataPedido"
-            type="date"
             defaultValue={diaDeHoje()}
             required
           />
         </div>
         <div className="space-y-2">
           <Label htmlFor="ped-previsao">Previsão de recebimento *</Label>
-          <Input
+          <CampoData
             id="ped-previsao"
             name="dataPrevisaoEntrega"
-            type="date"
             required
           />
         </div>

@@ -13,6 +13,11 @@ import {
   type FiltrosDeSolicitacao,
 } from "@/lib/solicitacoes-consulta"
 import { Button } from "@/components/ui/button"
+import {
+  EstadoVazio,
+  IrPara,
+  NadaNoFiltro,
+} from "@/components/layout/estado-vazio"
 import { PageHeader } from "@/components/layout/page-header"
 import { PaginacaoVendas } from "../vendas/paginacao-vendas"
 import { CopiarTabela } from "./copiar-tabela"
@@ -171,12 +176,29 @@ export default async function SolicitacoesPage({
         </section>
       )}
 
-      <ListaSolicitacoes
-        solicitacoes={linhas}
-        filtrou={filtrou}
-        podeGerenciar={podeGerenciar}
-        podeEntregar={pode(papel, "solicitacoes.entregar")}
-      />
+      {linhas.length > 0 ? (
+        <ListaSolicitacoes
+          solicitacoes={linhas}
+          podeGerenciar={podeGerenciar}
+          podeEntregar={pode(papel, "solicitacoes.entregar")}
+        />
+      ) : filtrou ? (
+        <NadaNoFiltro
+          icone={ClipboardList}
+          titulo="Nenhuma solicitação neste filtro"
+        />
+      ) : (
+        <EstadoVazio
+          icone={ClipboardList}
+          titulo="Nenhuma solicitação ainda"
+          texto="Os pedidos chegam pelo link do líder, publicado em Eventos."
+          acao={
+            pode(papel, "eventos.gerenciar") && (
+              <IrPara href="/eventos">Configurar links</IrPara>
+            )
+          }
+        />
+      )}
       {paginas > 1 && <PaginacaoVendas pagina={pagina} paginas={paginas} />}
     </div>
   )

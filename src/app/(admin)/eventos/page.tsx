@@ -12,7 +12,7 @@ import { exigir } from "@/lib/auth"
 import { pode } from "@/lib/permissoes"
 import { formatarBRL } from "@/lib/money"
 import { O_QUE_E, STATUS_EVENTO } from "@/lib/constantes"
-import { paraCampoDataHora } from "@/lib/data"
+import { formatarData, paraCampoData, paraCampoDataHora } from "@/lib/data"
 import {
   linkDeReserva,
   linkDoLider,
@@ -21,6 +21,7 @@ import {
 import { descreverVariacao } from "@/lib/produto"
 import { liberarReservasVencidas } from "@/lib/vencimentos"
 import { Button } from "@/components/ui/button"
+import { EstadoVazio } from "@/components/layout/estado-vazio"
 import { PageHeader } from "@/components/layout/page-header"
 import { EventoDialog } from "./evento-dialog"
 import { CopiarLink } from "./copiar-link"
@@ -28,10 +29,6 @@ import { DuplicarEventoButton } from "./duplicar-evento"
 import { LinkDialog } from "./link-dialog"
 
 export const metadata = { title: "Eventos — UNI STORE" }
-
-function paraInputData(data: Date | null): string {
-  return data ? data.toISOString().slice(0, 10) : ""
-}
 
 const ESTADO_DO_LINK: Record<LinkDoEvento["estado"], [string, string]> = {
   ABERTO: ["Aberto", "bg-primary text-neutral-950"],
@@ -119,12 +116,26 @@ export default async function EventosPage() {
       </div>
 
       {eventos.length === 0 ? (
-        <div className="card-surface flex flex-col items-center gap-3 py-16 text-center">
-          <CalendarDays className="size-10 text-neutral-300" />
-          <p className="text-sm text-texto-fraco">
-            Nenhum evento criado ainda. Crie um para ter os links de reserva e de pedido.
-          </p>
-        </div>
+        <EstadoVazio
+          icone={CalendarDays}
+          titulo="Nenhum evento criado"
+          texto={
+            podeGerenciar
+              ? "Crie o primeiro para ter os links de reserva e de pedido do líder."
+              : "Um administrador precisa criar o evento e publicar os links."
+          }
+          acao={
+            podeGerenciar && (
+              <EventoDialog
+                trigger={
+                  <Button variant="outline" className="rounded-xl">
+                    Criar evento
+                  </Button>
+                }
+              />
+            )
+          }
+        />
       ) : (
         <div className="grid grid-cols-1 gap-5 lg:grid-cols-2">
           {eventos.map((e) => {
@@ -141,7 +152,9 @@ export default async function EventosPage() {
                 <div className="flex items-start justify-between gap-3">
                   <div className="min-w-0">
                     <div className="flex flex-wrap items-center gap-2">
-                      <h2 className="font-semibold text-texto-forte">{e.nome}</h2>
+                      <h2 className="min-w-0 font-semibold break-words text-texto-forte">
+                        {e.nome}
+                      </h2>
                       <span
                         className={`rounded-full px-2.5 py-1 text-xs font-semibold ${
                           e.status === "ATIVO"
@@ -157,9 +170,9 @@ export default async function EventosPage() {
                     <p className="mt-1 flex flex-wrap items-center gap-x-3 gap-y-1 text-sm text-texto-fraco">
                       <span className="flex items-center gap-1">
                         <CalendarDays className="size-3.5" />
-                        {e.dataInicio.toLocaleDateString("pt-BR")}
+                        {formatarData(e.dataInicio)}
                         {e.dataFim &&
-                          ` – ${e.dataFim.toLocaleDateString("pt-BR")}`}
+                          ` – ${formatarData(e.dataFim)}`}
                       </span>
                       {e.local && (
                         <span className="flex items-center gap-1">
@@ -184,7 +197,7 @@ export default async function EventosPage() {
                   />
                 </div>
 
-                <div className="mt-4 grid grid-cols-4 gap-3 border-t border-linha-suave pt-4">
+                <div className="mt-4 grid grid-cols-2 gap-3 sm:grid-cols-4 lg:grid-cols-2 xl:grid-cols-4 border-t border-linha-suave pt-4">
                   <div>
                     <p className="eyebrow mb-0.5">Vendas</p>
                     <p className="text-sm font-bold">{e._count.vendas}</p>
@@ -209,8 +222,8 @@ export default async function EventosPage() {
                       eventoId={e.id}
                       eventoNome={e.nome}
                       slug={e.slug}
-                      dataInicioInicial={paraInputData(e.dataInicio)}
-                      dataFimInicial={paraInputData(e.dataFim)}
+                      dataInicioInicial={paraCampoData(e.dataInicio)}
+                      dataFimInicial={paraCampoData(e.dataFim)}
                       statusInicial={e.status}
                       reserva={{
                         publicada: e.reservaPublicada,

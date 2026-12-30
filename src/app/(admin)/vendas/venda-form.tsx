@@ -581,7 +581,7 @@ export function VendaForm({
                 </div>
 
                 <div className="flex items-end justify-between gap-2">
-                  <dl className="grid flex-1 grid-cols-[1.4fr_1fr_1.2fr] gap-2 text-sm">
+                  <dl className="grid min-w-0 flex-1 grid-cols-[1.4fr_1fr_1.2fr] gap-2 text-sm">
                     <div>
                       <dt className="text-xs text-texto-fraco">Preço unitário</dt>
                       <dd className="font-medium text-texto-forte">
@@ -819,7 +819,7 @@ export function VendaForm({
             size="lg"
             onClick={enviar}
             disabled={pending || falta !== ""}
-            className="min-w-40 rounded-xl"
+            className="rounded-xl sm:min-w-40"
           >
             {pending && <Loader2 className="animate-spin" />}
             {vendaInicial ? "Salvar alterações" : "Confirmar venda"}

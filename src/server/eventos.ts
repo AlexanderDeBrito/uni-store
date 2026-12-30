@@ -1,7 +1,7 @@
 "use server"
 
 import { revalidatePath } from "next/cache"
-import { z } from "zod"
+import { z } from "@/lib/zod"
 import { Prisma } from "@prisma/client"
 import { db } from "@/lib/db"
 import { exigirNaAction } from "@/lib/auth"
@@ -184,9 +184,17 @@ export async function configurarLinkReserva(
     }
   }
 
+  const fim = parseDataLocal(dataFim ?? "")
+  if (fim && fim < dados.dataInicio) {
+    return {
+      ok: false,
+      message: "A data de término não pode ser antes da de início.",
+    }
+  }
+
   await db.evento.update({
     where: { id: eventoId },
-    data: { ...dados, dataFim: parseDataLocal(dataFim ?? "") },
+    data: { ...dados, dataFim: fim },
   })
 
   revalidatePath("/eventos")

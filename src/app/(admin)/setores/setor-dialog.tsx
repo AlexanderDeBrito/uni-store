@@ -1,9 +1,7 @@
 "use client"
 
-import { useActionState, useEffect, useState } from "react"
-import { toast } from "sonner"
-import { Loader2 } from "lucide-react"
-import { Button } from "@/components/ui/button"
+import { useState } from "react"
+import { FormularioDialogo } from "@/components/formulario-dialogo"
 import {
   Dialog,
   DialogContent,
@@ -14,7 +12,6 @@ import {
 import { Input } from "@/components/ui/input"
 import { Label } from "@/components/ui/label"
 import { Switch } from "@/components/ui/switch"
-import { estadoInicial } from "@/server/action-state"
 import { salvarSetor } from "@/server/setores"
 
 type Setor = {
@@ -32,14 +29,6 @@ export function SetorDialog({
   trigger: React.ReactElement
 }) {
   const [open, setOpen] = useState(false)
-  const [state, action, pending] = useActionState(salvarSetor, estadoInicial)
-
-  useEffect(() => {
-    if (state.ok && state.message) {
-      toast.success(state.message)
-      setOpen(false)
-    }
-  }, [state])
 
   return (
     <Dialog open={open} onOpenChange={setOpen}>
@@ -48,7 +37,10 @@ export function SetorDialog({
         <DialogHeader>
           <DialogTitle>{setor ? "Editar setor" : "Novo setor"}</DialogTitle>
         </DialogHeader>
-        <form action={action} className="space-y-4">
+        <FormularioDialogo
+          acao={salvarSetor}
+          aoFechar={() => setOpen(false)}
+        >
           {setor && <input type="hidden" name="id" value={setor.id} />}
           <div className="space-y-2">
             <Label htmlFor="setor-nome">Nome do setor *</Label>
@@ -77,25 +69,7 @@ export function SetorDialog({
             />
             <Label htmlFor="setor-ativo">Ativo (aparece nos formulários)</Label>
           </div>
-          {!state.ok && state.message && (
-            <p className="text-sm font-medium text-destructive">
-              {state.message}
-            </p>
-          )}
-          <div className="flex justify-end gap-2">
-            <Button
-              type="button"
-              variant="outline"
-              onClick={() => setOpen(false)}
-            >
-              Cancelar
-            </Button>
-            <Button type="submit" disabled={pending}>
-              {pending && <Loader2 className="animate-spin" />}
-              Salvar
-            </Button>
-          </div>
-        </form>
+        </FormularioDialogo>
       </DialogContent>
     </Dialog>
   )

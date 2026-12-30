@@ -114,7 +114,7 @@ function ProdutoForm({
               aria-pressed={cat === c.value}
               onClick={() => setCat(c.value)}
               className={cn(
-                "rounded-xl border p-3 text-left transition-colors",
+                "min-w-0 rounded-xl border p-3 text-left break-words transition-colors",
                 cat === c.value
                   ? "border-neutral-900 bg-neutral-900 text-white"
                   : "border-linha hover:bg-superficie-2"
@@ -188,7 +188,7 @@ function ProdutoForm({
           </div>
           {variacoes.map((v, index) => (
             <div key={index} className="flex items-end gap-2">
-              <div className="flex-1 space-y-1">
+              <div className="min-w-0 flex-1 space-y-1">
                 {index === 0 && (
                   <span className="text-xs text-texto-tenue">Cor</span>
                 )}
@@ -199,7 +199,7 @@ function ProdutoForm({
                   aria-label={`Cor da variação ${index + 1}`}
                 />
               </div>
-              <div className="w-28 space-y-1">
+              <div className="w-24 space-y-1 sm:w-28">
                 {index === 0 && (
                   <span className="text-xs text-texto-tenue">Tamanho</span>
                 )}
@@ -221,7 +221,7 @@ function ProdutoForm({
                   ))}
                 </NativeSelect>
               </div>
-              <div className="w-20 space-y-1 sm:w-24">
+              <div className="w-16 space-y-1 sm:w-24">
                 {index === 0 && (
                   <span className="text-xs text-texto-tenue">Qtd.</span>
                 )}

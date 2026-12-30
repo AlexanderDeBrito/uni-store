@@ -39,16 +39,16 @@ export default async function AdminLayout({
     <div className="flex min-h-screen w-full bg-fundo-app">
       {/* Sidebar desktop */}
       <aside className="fixed inset-y-0 left-0 z-40 hidden w-[230px] flex-col bg-sidebar lg:flex">
-        <div className="flex items-center gap-3 border-b border-white/10 px-5 py-5">
+        <div className="flex items-center gap-3 border-b border-white/10 px-5 py-4">
           <Marca tamanho={32} priority />
           <span className="text-sm font-semibold tracking-[0.18em] text-white">
             UNI STORE
           </span>
         </div>
-        <div className="flex-1 overflow-y-auto px-3 py-4">
+        <div className="rolagem-escura min-h-0 flex-1 px-3 py-3">
           <NavLinks grupos={grupos} alertaPedidos={alertaPedidos} />
         </div>
-        <div className="border-t border-white/10 px-3 py-4">
+        <div className="border-t border-white/10 px-3 py-3">
           <MenuUsuario {...usuarioDoMenu} />
         </div>
       </aside>
@@ -78,7 +78,7 @@ export default async function AdminLayout({
           </form>
         </header>
 
-        <main className="flex-1 p-4 lg:p-8">{children}</main>
+        <main className="min-w-0 flex-1 p-4 lg:p-8">{children}</main>
       </div>
     </div>
   )

@@ -50,7 +50,7 @@ export function NavLinks({
   )
 
   return (
-    <nav className="space-y-5">
+    <nav aria-label="Principal" className="space-y-5 lg:space-y-4">
       {grupos.map((grupo, i) => (
         <div key={grupo.titulo ?? i} className="space-y-1">
           {grupo.titulo && (
@@ -67,8 +67,9 @@ export function NavLinks({
                 key={href}
                 href={href}
                 onClick={onNavigate}
+                aria-current={ativo ? "page" : undefined}
                 className={cn(
-                  "flex items-center gap-3 rounded-lg px-3 py-2.5 text-sm font-medium transition-colors",
+                  "flex items-center gap-3 rounded-lg px-3 py-2.5 text-sm font-medium lg:py-2 transition-colors",
                   ativo
                     ? "bg-primary text-neutral-950"
                     : "text-neutral-400 hover:bg-white/10 hover:text-white"
