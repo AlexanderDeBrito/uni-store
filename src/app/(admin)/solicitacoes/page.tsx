@@ -99,7 +99,7 @@ export default async function SolicitacoesPage({
         {filtrou && " no filtro atual"}
       </p>
 
-      <div className="mb-6 grid gap-3 sm:grid-cols-3">
+      <div data-tour="resumo" className="mb-6 grid gap-3 sm:grid-cols-3">
         <Indicador
           icone={ClipboardList}
           rotulo="Pedidos não cancelados"

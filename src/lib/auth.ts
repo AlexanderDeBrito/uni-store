@@ -60,6 +60,8 @@ export const obterUsuarioAtual = cache(async () => {
       ativo: true,
       versaoSessao: true,
       deveTrocarSenha: true,
+      onboardingConcluidoEm: true,
+      onboardingPuladoEm: true,
     },
   })
   if (!usuario?.ativo) return null

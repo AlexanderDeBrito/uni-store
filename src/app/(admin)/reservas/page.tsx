@@ -110,7 +110,10 @@ export default async function ReservasPage({
         subtitulo={O_QUE_E.reserva}
       />
 
-      <div className="mb-6 grid grid-cols-1 gap-5 sm:grid-cols-3">
+      <div
+        data-tour="resumo"
+        className="mb-6 grid grid-cols-1 gap-5 sm:grid-cols-3"
+      >
         <StatCard
           icone={Ticket}
           etiqueta="Aguardando retirada"

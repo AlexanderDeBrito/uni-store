@@ -50,7 +50,7 @@ export function NavLinks({
   )
 
   return (
-    <nav aria-label="Principal" className="space-y-5 lg:space-y-4">
+    <nav aria-label="Principal" data-tour="menu" className="space-y-5 lg:space-y-4">
       {grupos.map((grupo, i) => (
         <div key={grupo.titulo ?? i} className="space-y-1">
           {grupo.titulo && (

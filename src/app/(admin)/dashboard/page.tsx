@@ -137,7 +137,10 @@ export default async function DashboardPage() {
         </Link>
       )}
 
-      <div className="mb-6 grid grid-cols-1 gap-5 sm:grid-cols-2 xl:grid-cols-4">
+      <div
+        data-tour="resumo"
+        className="mb-6 grid grid-cols-1 gap-5 sm:grid-cols-2 xl:grid-cols-4"
+      >
         <StatCard
           icone={ShoppingCart}
           etiqueta="Receita hoje"

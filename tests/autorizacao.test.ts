@@ -53,6 +53,7 @@ const ACTIONS: Record<string, Record<string, Permissao | SemPermissao>> = {
     salvarModelo: "produtos.gerenciar",
     excluirModelo: "produtos.gerenciar",
   },
+  "server/onboarding.ts": { encerrarOnboarding: "dashboard.ver" },
   "server/pedidos-producao.ts": {
     criarPedido: "producao.gerenciar",
     confirmarRecebimento: "producao.gerenciar",

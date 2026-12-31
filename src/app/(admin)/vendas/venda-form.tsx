@@ -88,14 +88,16 @@ export type VendaInicial = {
 function Secao({
   titulo,
   descricao,
+  tour,
   children,
 }: {
   titulo: string
   descricao?: string
+  tour?: string
   children: React.ReactNode
 }) {
   return (
-    <section className="card-surface p-5">
+    <section data-tour={tour} className="card-surface p-5">
       <div className="mb-4">
         <h2 className="font-semibold text-texto-forte">{titulo}</h2>
         {descricao && (
@@ -486,6 +488,7 @@ export function VendaForm({
       </Secao>
 
       <Secao
+        tour="venda-produtos"
         titulo="Produtos"
         descricao="Escolha o produto e depois a variação — o saldo é conferido na hora"
       >

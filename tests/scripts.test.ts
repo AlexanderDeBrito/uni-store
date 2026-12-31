@@ -172,7 +172,17 @@ it("migration usuarios_papeis: quem existe vira ADMIN e os próximos nascem OPER
     `,
     async (banco) => {
       expect(
-        await banco.usuario.findUniqueOrThrow({ where: { id: "teste" } })
+        await banco.usuario.findUniqueOrThrow({
+          where: { id: "teste" },
+          // Só colunas desta migration: as mais novas ainda não existem aqui.
+          select: {
+            papel: true,
+            ativo: true,
+            versaoSessao: true,
+            deveTrocarSenha: true,
+            ultimoAcesso: true,
+          },
+        })
       ).toMatchObject({
         papel: "ADMIN",
         ativo: true,
@@ -183,6 +193,7 @@ it("migration usuarios_papeis: quem existe vira ADMIN e os próximos nascem OPER
       expect(
         await banco.usuario.create({
           data: { nome: "TESTE Novo", email: "teste-novo", senhaHash: "TESTE" },
+          select: { papel: true },
         })
       ).toMatchObject({ papel: "OPERADOR" })
     }
