@@ -54,7 +54,7 @@ export function NavLinks({
       {grupos.map((grupo, i) => (
         <div key={grupo.titulo ?? i} className="space-y-1">
           {grupo.titulo && (
-            <p className="px-3 pb-1 text-[10px] font-semibold uppercase tracking-widest text-neutral-600">
+            <p className="px-3 pb-1 text-[10px] font-semibold uppercase tracking-widest text-neutral-400">
               {grupo.titulo}
             </p>
           )}

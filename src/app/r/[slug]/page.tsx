@@ -127,7 +127,7 @@ export default async function ReservaPublicaPage({ params }: Props) {
         )}
 
         {evento.prazoReserva && situacao.aberta && (
-          <p className="mt-6 flex items-center justify-center gap-1.5 text-center text-xs text-neutral-500">
+          <p className="mt-6 flex items-center justify-center gap-1.5 text-center text-xs text-neutral-400">
             <Clock className="size-3.5" />
             Reservas até {formatarDataHora(evento.prazoReserva)} (horário de
             Brasília)

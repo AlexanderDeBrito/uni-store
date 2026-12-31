@@ -40,7 +40,8 @@
   --color-card-foreground: var(--card-foreground);
   --color-card: var(--card);
   /* Rampa neutra semântica. No claro vale exatamente o que o app já usava
-     (bg-white, neutral-50/100/200/400/500/600/900); no escuro vem do molde.
+     (bg-white, neutral-50/100/200/600/900); no escuro vem do molde.
+     Os tons de apoio (fraco e tênue) foram ajustados para dar leitura.
      Existe para que trocar de tema não exija dark: em cada classe. */
   --color-fundo-app: var(--fundo-app);
   --color-superficie: var(--superficie);
@@ -74,7 +75,7 @@
   --secondary: oklch(0.97 0 0);
   --secondary-foreground: oklch(0.205 0 0);
   --muted: oklch(0.97 0 0);
-  --muted-foreground: oklch(0.556 0 0);
+  --muted-foreground: oklch(0.54 0 0);
   --accent: oklch(0.97 0.022 69.8);
   --accent-foreground: oklch(0.575 0.144 53.8);
   --destructive: oklch(0.577 0.245 27.325);
@@ -94,8 +95,9 @@
   --linha-suave: oklch(0.97 0 0); /* neutral-100 */
   --texto-forte: oklch(0.205 0 0); /* neutral-900 */
   --texto-medio: oklch(0.439 0 0); /* neutral-600 */
-  --texto-fraco: oklch(0.556 0 0); /* neutral-500 */
-  --texto-tenue: oklch(0.708 0 0); /* neutral-400 */
+  --texto-fraco: oklch(0.5 0 0);
+  /* Os dois passam de 4,5:1 até sobre --muted; mais claro que isso reprova. */
+  --texto-tenue: oklch(0.54 0 0);
   --sidebar: oklch(0.145 0 0);
   --sidebar-foreground: oklch(0.985 0 0);
   --sidebar-primary: oklch(0.735 0.184 53.8);
@@ -108,7 +110,7 @@
 
 .dark {
   /* Paleta do molde: fundo #0A0A0A, cards #111111, elevado #161616,
-     linhas #1E1E1E/#2A2A2A, texto #E8E8E8→#4A4A4A, laranja da marca. */
+     linhas #1E1E1E/#2A2A2A, texto a partir de #E8E8E8, laranja da marca. */
   --background: oklch(0.145 0 0); /* #0A0A0A */
   --foreground: oklch(0.925 0 0); /* #E8E8E8 */
   --card: oklch(0.183 0 0); /* #111111 */
@@ -139,8 +141,8 @@
   --linha-suave: oklch(0.255 0 0); /* #1E1E1E */
   --texto-forte: oklch(1 0 0); /* #FFFFFF */
   --texto-medio: oklch(0.855 0 0); /* #D0D0D0 */
-  --texto-fraco: oklch(0.635 0 0); /* #8A8A8A */
-  --texto-tenue: oklch(0.455 0 0); /* #5A5A5A */
+  --texto-fraco: oklch(0.68 0 0);
+  --texto-tenue: oklch(0.62 0 0);
   --sidebar: oklch(0.183 0 0); /* #111111 */
   --sidebar-foreground: oklch(0.925 0 0);
   --sidebar-primary: oklch(0.735 0.184 53.8);

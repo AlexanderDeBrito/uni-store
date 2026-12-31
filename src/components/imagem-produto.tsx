@@ -56,7 +56,7 @@ export function ImagemProduto({
       <span className="relative flex size-10 items-center justify-center">
         <span className="absolute inset-0 animate-ping rounded-full bg-neutral-300/60" />
         <span className="absolute inset-0 rounded-full bg-neutral-200" />
-        <Shirt className="relative size-5 text-texto-tenue" />
+        <Shirt className="relative size-5 text-neutral-500" />
       </span>
       <span className="text-[10px] tracking-widest text-texto-tenue uppercase">
         sem imagem

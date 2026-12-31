@@ -131,7 +131,7 @@ export function VendasTabela({
                   {veLucro && (
                     <td className="hidden px-4 py-4 text-right text-sm sm:table-cell">
                       {v.lucroTotal == null ? (
-                        <span className="text-neutral-300" title="Sem custo registrado">
+                        <span className="text-texto-tenue" title="Sem custo registrado">
                           n/c
                         </span>
                       ) : (
@@ -260,7 +260,7 @@ export function VendasTabela({
 
                 <div className="flex items-end justify-between rounded-xl bg-neutral-950 p-4 text-white">
                   <div>
-                    <p className="text-xs tracking-widest text-texto-tenue uppercase">
+                    <p className="text-xs tracking-widest text-neutral-400 uppercase">
                       Total
                     </p>
                     <p className="text-2xl font-bold">
@@ -269,7 +269,7 @@ export function VendasTabela({
                   </div>
                   {veLucro && (
                     <div className="text-right">
-                      <p className="text-xs tracking-widest text-texto-tenue uppercase">
+                      <p className="text-xs tracking-widest text-neutral-400 uppercase">
                         Lucro
                       </p>
                       <p className="text-lg font-semibold">

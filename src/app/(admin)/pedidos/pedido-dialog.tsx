@@ -309,13 +309,13 @@ function PedidoForm({
 
       <div className="flex items-center justify-between rounded-xl bg-neutral-950 p-4 text-white">
         <div>
-          <p className="text-xs tracking-widest text-texto-tenue uppercase">
+          <p className="text-xs tracking-widest text-neutral-400 uppercase">
             Total de peças
           </p>
           <p className="text-xl font-bold">{totalPecas}</p>
         </div>
         <div className="text-right">
-          <p className="text-xs tracking-widest text-texto-tenue uppercase">
+          <p className="text-xs tracking-widest text-neutral-400 uppercase">
             Valor total
           </p>
           <p className="text-2xl font-bold">{formatarBRL(valorTotal)}</p>

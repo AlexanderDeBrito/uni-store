@@ -244,18 +244,18 @@ export function RetiradaDialog({
 
         <div className="space-y-2 rounded-xl bg-neutral-950 p-4 text-white">
           <div className="flex items-center justify-between">
-            <span className="text-xs tracking-widest text-texto-tenue uppercase">
+            <span className="text-xs tracking-widest text-neutral-400 uppercase">
               Total
             </span>
             <span className="text-xl font-bold">{formatarBRL(total)}</span>
           </div>
           <div className="flex items-center justify-between text-sm">
-            <span className="text-texto-tenue">Informado</span>
+            <span className="text-neutral-400">Informado</span>
             <span>{formatarBRL(somaPagamentos)}</span>
           </div>
           {diferenca !== 0 && (
             <div className="flex items-center justify-between text-sm font-semibold">
-              <span className="text-texto-tenue">
+              <span className="text-neutral-400">
                 {diferenca > 0 ? "Falta" : "Excedeu"}
               </span>
               <span className={diferenca > 0 ? "text-amber-300" : "text-red-400"}>

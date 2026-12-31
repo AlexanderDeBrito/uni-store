@@ -115,7 +115,7 @@ export default async function CongregacoesPage({
                       {c.lider ? (
                         <span className="text-texto-fraco">{c.lider}</span>
                       ) : (
-                        <span className="text-neutral-300">A definir</span>
+                        <span className="text-texto-tenue">A definir</span>
                       )}
                     </td>
                     <td className="px-4 py-4">

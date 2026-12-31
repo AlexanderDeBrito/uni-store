@@ -83,7 +83,7 @@ export default async function ModelosPage() {
                       </span>
                     </a>
                   ) : (
-                    <div className="flex flex-col items-center gap-2 text-neutral-300">
+                    <div className="flex flex-col items-center gap-2 text-texto-tenue">
                       <FileText className="size-10" />
                       <span className="text-xs">Sem arte</span>
                     </div>

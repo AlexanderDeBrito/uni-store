@@ -235,13 +235,13 @@ export function CardProduto({
 
             <div className="flex items-end justify-between rounded-xl bg-neutral-950 p-4 text-white">
               <div>
-                <p className="text-xs tracking-widest text-texto-tenue uppercase">
+                <p className="text-xs tracking-widest text-neutral-400 uppercase">
                   Em estoque
                 </p>
                 <p className="text-2xl font-bold">{estoque}</p>
               </div>
               <div className="text-right">
-                <p className="text-xs tracking-widest text-texto-tenue uppercase">
+                <p className="text-xs tracking-widest text-neutral-400 uppercase">
                   Disponível para venda
                 </p>
                 <p className="text-lg font-semibold">{disponivel}</p>
