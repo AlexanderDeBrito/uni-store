@@ -7,6 +7,7 @@ import {
 } from "@/lib/data-digitada"
 import { db } from "@/lib/db"
 import { primeirosPassos } from "@/lib/primeiros-passos"
+import { temaFixo } from "@/lib/tema"
 import { mensagemDoCampo } from "@/lib/validacao-nativa"
 import { z } from "@/lib/zod"
 import {
@@ -15,6 +16,13 @@ import {
   criarProduto,
   criarUsuario,
 } from "./helpers/fabricas"
+
+describe("tema das páginas públicas", () => {
+  it("fica no claro nos links públicos e segue a escolha no painel", () => {
+    expect(["/r/x", "/solicitacao/x", "/pedido/x"].map(temaFixo)).toEqual(["light", "light", "light"])
+    expect(["/", "/login", "/reservas", "/solicitacoes", "/pedidos"].map(temaFixo).filter(Boolean)).toEqual([])
+  })
+})
 
 describe("data digitada", () => {
   it("põe as barras conforme se digita", () => {

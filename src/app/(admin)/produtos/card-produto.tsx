@@ -77,7 +77,7 @@ export function CardProduto({
           title="Ver detalhes"
         >
           <ImagemProduto fonte={produto} alt={produto.nome} />
-          <span className="absolute top-2 left-2 rounded-full bg-white/90 px-2 py-0.5 text-[10px] font-semibold tracking-wider text-texto-medio uppercase backdrop-blur">
+          <span className="absolute top-2 left-2 rounded-full bg-superficie/90 px-2 py-0.5 text-[10px] font-semibold tracking-wider text-texto-medio uppercase backdrop-blur">
             {labelCategoria(produto.categoria)}
           </span>
           {!produto.ativo && (

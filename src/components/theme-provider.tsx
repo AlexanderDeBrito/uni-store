@@ -1,6 +1,8 @@
 "use client"
 
+import { usePathname } from "next/navigation"
 import { ThemeProvider as NextThemes } from "next-themes"
+import { temaFixo } from "@/lib/tema"
 
 /**
  * Tema claro/escuro.
@@ -15,6 +17,7 @@ export function ThemeProvider({ children }: { children: React.ReactNode }) {
       attribute="class"
       defaultTheme="light"
       enableSystem={false}
+      forcedTheme={temaFixo(usePathname())}
       disableTransitionOnChange
     >
       {children}

@@ -17,6 +17,9 @@ const CABECALHOS_DE_SEGURANCA = [
 const nextConfig: NextConfig = {
   // Não anuncia a tecnologia a quem procura versão com falha conhecida.
   poweredByHeader: false,
+  // O next dev criaria um AGENTS.md na raiz a cada execução.
+  agentRules: false,
+  experimental: { agentUpgrade: false },
   // Em desenvolvimento o Next escreve no terminal os argumentos de cada server
   // action, e entre eles passam senhas.
   logging: { serverFunctions: false },

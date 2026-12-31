@@ -239,7 +239,7 @@ export function FormularioDoPedido({
         </details>
         <p className="text-sm text-neutral-700">
           O valor é uma estimativa com os preços de hoje. O pagamento é feito na
-          retirada, com a equipe.
+          entrega, com a equipe.
         </p>
         {avisoDeErro}
         <div className="flex flex-col-reverse gap-2 sm:flex-row sm:justify-between">

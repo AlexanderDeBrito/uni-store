@@ -96,10 +96,7 @@ export function VendasTabela({
                         {v.clienteNome.charAt(0).toUpperCase()}
                       </span>
                       <div className="min-w-0">
-                        <p
-                          className="truncate text-sm font-medium text-texto-forte"
-                          title={v.clienteNome}
-                        >
+                        <p className="text-sm font-medium break-words text-texto-forte">
                           {v.clienteNome}
                         </p>
                         {v.cpf && (
