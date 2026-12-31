@@ -12,6 +12,11 @@ export function formatarCpf(cpf: string): string {
   return `${d.slice(0, 3)}.${d.slice(3, 6)}.${d.slice(6, 9)}-${d.slice(9)}`
 }
 
+/** CPF para quem não pode ver o número inteiro: ***.***.789-** */
+export function mascararCpf(cpf: string): string {
+  return `***.***.${limparCpf(cpf).slice(6, 9)}-**`
+}
+
 /** Validação completa de CPF (dígitos verificadores). */
 export function validarCpf(cpf: string): boolean {
   const d = limparCpf(cpf)

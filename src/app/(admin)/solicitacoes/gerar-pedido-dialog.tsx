@@ -1,8 +1,8 @@
 "use client"
 
-import { useActionState, useState } from "react"
-import { toast } from "sonner"
+import { useState } from "react"
 import { AlertTriangle, Factory, Loader2 } from "lucide-react"
+import { CampoData } from "@/components/campo-data"
 import { Button } from "@/components/ui/button"
 import {
   Dialog,
@@ -15,16 +15,12 @@ import {
 import { Input } from "@/components/ui/input"
 import { Label } from "@/components/ui/label"
 import { Textarea } from "@/components/ui/textarea"
+import { useEnvio } from "@/components/use-envio"
+import { diaDeHoje } from "@/lib/data"
 import { formatarBRL } from "@/lib/money"
-import { estadoInicial } from "@/server/action-state"
 import { gerarPedidoDeSolicitacoes } from "@/server/solicitacoes"
 
 export type PreviaItem = { rotulo: string; quantidadePedida: number }
-
-/** "YYYY-MM-DD" no fuso local — `toISOString()` adiantaria o dia no Brasil. */
-function hojeLocal() {
-  return new Date().toLocaleDateString("sv-SE")
-}
 
 export function GerarPedidoDialog({
   eventoId,
@@ -45,18 +41,9 @@ export function GerarPedidoDialog({
 }) {
   const [open, setOpen] = useState(false)
 
-  // Fechar dentro da própria action evita o setState-em-effect.
-  const [state, action, pending] = useActionState(async (
-    prev: typeof estadoInicial,
-    formData: FormData
-  ) => {
-    const res = await gerarPedidoDeSolicitacoes(prev, formData)
-    if (res.ok) {
-      toast.success(res.message)
-      setOpen(false)
-    }
-    return res
-  }, estadoInicial)
+  const { onSubmit, pending, erro } = useEnvio(gerarPedidoDeSolicitacoes, () =>
+    setOpen(false)
+  )
 
   return (
     <Dialog open={open} onOpenChange={setOpen}>
@@ -67,12 +54,12 @@ export function GerarPedidoDialog({
             <Factory className="size-5" /> Gerar pedido de produção
           </DialogTitle>
           <DialogDescription>
-            {eventoNome} — as solicitações abertas viram um pedido só, somadas
+            {eventoNome} — as solicitações aprovadas viram um pedido só, somadas
             por modelo, cor e tamanho.
           </DialogDescription>
         </DialogHeader>
 
-        <form action={action} className="space-y-5">
+        <form onSubmit={onSubmit} className="space-y-5">
           <input type="hidden" name="eventoId" value={eventoId} />
 
           <div className="overflow-hidden rounded-xl border border-linha">
@@ -135,11 +122,10 @@ export function GerarPedidoDialog({
             </div>
             <div className="space-y-2">
               <Label htmlFor="gp-data">Data do pedido *</Label>
-              <Input
+              <CampoData
                 id="gp-data"
                 name="dataPedido"
-                type="date"
-                defaultValue={hojeLocal()}
+                defaultValue={diaDeHoje()}
                 required
               />
             </div>
@@ -148,10 +134,9 @@ export function GerarPedidoDialog({
           <div className="grid gap-4 sm:grid-cols-2">
             <div className="space-y-2">
               <Label htmlFor="gp-prev">Previsão de recebimento *</Label>
-              <Input
+              <CampoData
                 id="gp-prev"
                 name="dataPrevisaoEntrega"
-                type="date"
                 required
               />
             </div>
@@ -188,9 +173,9 @@ export function GerarPedidoDialog({
             <Textarea id="gp-obs" name="observacoes" rows={2} />
           </div>
 
-          {!state.ok && state.message && (
-            <p className="text-sm font-medium text-destructive">
-              {state.message}
+          {erro && (
+            <p role="alert" className="text-sm font-medium text-destructive">
+              {erro}
             </p>
           )}
 

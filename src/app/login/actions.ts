@@ -17,7 +17,7 @@ export async function login(
     return { ok: true }
   } catch (e) {
     if (e instanceof AuthError) {
-      return { ok: false, message: "E-mail ou senha inválidos." }
+      return { ok: false, message: "Usuário ou senha inválidos." }
     }
     throw e // NEXT_REDIRECT em caso de sucesso
   }

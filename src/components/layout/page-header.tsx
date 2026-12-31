@@ -12,9 +12,9 @@ export function PageHeader({
 }) {
   return (
     <div className="mb-6 flex flex-wrap items-start justify-between gap-3">
-      <div>
+      <div className="min-w-0">
         <p className="eyebrow mb-1">{eyebrow}</p>
-        <h1 className="text-2xl font-bold tracking-tight text-texto-forte">
+        <h1 className="text-2xl font-bold tracking-tight break-words text-texto-forte">
           {titulo}
         </h1>
         {subtitulo && (

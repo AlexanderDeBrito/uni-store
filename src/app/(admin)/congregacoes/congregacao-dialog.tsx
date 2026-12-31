@@ -1,9 +1,7 @@
 "use client"
 
-import { useActionState, useEffect, useState } from "react"
-import { toast } from "sonner"
-import { Loader2 } from "lucide-react"
-import { Button } from "@/components/ui/button"
+import { useState } from "react"
+import { FormularioDialogo } from "@/components/formulario-dialogo"
 import {
   Dialog,
   DialogContent,
@@ -15,7 +13,6 @@ import { Input } from "@/components/ui/input"
 import { Label } from "@/components/ui/label"
 import { NativeSelect } from "@/components/ui/native-select"
 import { Switch } from "@/components/ui/switch"
-import { estadoInicial } from "@/server/action-state"
 import { salvarCongregacao } from "@/server/congregacoes"
 
 type Congregacao = {
@@ -36,17 +33,6 @@ export function CongregacaoDialog({
   trigger: React.ReactElement
 }) {
   const [open, setOpen] = useState(false)
-  const [state, action, pending] = useActionState(
-    salvarCongregacao,
-    estadoInicial
-  )
-
-  useEffect(() => {
-    if (state.ok && state.message) {
-      toast.success(state.message)
-      setOpen(false)
-    }
-  }, [state])
 
   return (
     <Dialog open={open} onOpenChange={setOpen}>
@@ -57,7 +43,10 @@ export function CongregacaoDialog({
             {congregacao ? "Editar congregação" : "Nova congregação"}
           </DialogTitle>
         </DialogHeader>
-        <form action={action} className="space-y-4">
+        <FormularioDialogo
+          acao={salvarCongregacao}
+          aoFechar={() => setOpen(false)}
+        >
           {congregacao && (
             <input type="hidden" name="id" value={congregacao.id} />
           )}
@@ -106,25 +95,7 @@ export function CongregacaoDialog({
             />
             <Label htmlFor="cong-ativo">Ativa (aparece nos formulários)</Label>
           </div>
-          {!state.ok && state.message && (
-            <p className="text-sm font-medium text-destructive">
-              {state.message}
-            </p>
-          )}
-          <div className="flex justify-end gap-2">
-            <Button
-              type="button"
-              variant="outline"
-              onClick={() => setOpen(false)}
-            >
-              Cancelar
-            </Button>
-            <Button type="submit" disabled={pending}>
-              {pending && <Loader2 className="animate-spin" />}
-              Salvar
-            </Button>
-          </div>
-        </form>
+        </FormularioDialogo>
       </DialogContent>
     </Dialog>
   )

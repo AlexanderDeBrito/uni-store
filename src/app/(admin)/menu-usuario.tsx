@@ -1,7 +1,8 @@
 "use client"
 
+import Link from "next/link"
 import { useTheme } from "next-themes"
-import { LogOut, Moon, Sun } from "lucide-react"
+import { KeyRound, LogOut, Moon, Sun } from "lucide-react"
 import {
   DropdownMenu,
   DropdownMenuContent,
@@ -12,9 +13,11 @@ import {
 import { cn } from "@/lib/utils"
 import { logout } from "./actions"
 
+export type UsuarioDoMenu = { nome: string; email: string; papel: string }
+
 /**
- * Menu do usuário no rodapé da sidebar: identifica quem está logado, troca o
- * tema e desloga.
+ * Menu do usuário no rodapé da sidebar e do menu do celular: identifica quem
+ * está logado, leva a "Minha senha", troca o tema e desloga.
  *
  * O estado visual do seletor de tema é resolvido por CSS (`dark:`), não por
  * JavaScript. O next-themes só sabe o tema depois da hidratação, então ler
@@ -24,12 +27,11 @@ import { logout } from "./actions"
 export function MenuUsuario({
   nome,
   email,
-}: {
-  nome: string | null | undefined
-  email: string | null | undefined
-}) {
+  papel,
+  onNavigate,
+}: UsuarioDoMenu & { onNavigate?: () => void }) {
   const { setTheme } = useTheme()
-  const inicial = nome?.charAt(0).toUpperCase() ?? "A"
+  const inicial = nome.charAt(0).toUpperCase()
 
   const opcao =
     "flex flex-1 items-center justify-center gap-1.5 rounded-md px-2 py-1.5 text-xs font-medium transition-colors"
@@ -48,11 +50,14 @@ export function MenuUsuario({
         <span className="flex size-7 shrink-0 items-center justify-center rounded-full bg-white/10 text-xs font-semibold text-white">
           {inicial}
         </span>
-        <span
-          className="truncate text-xs font-medium text-neutral-200"
-          title={nome ?? undefined}
-        >
-          {nome}
+        <span className="min-w-0 text-xs">
+          <span
+            className="block truncate font-medium text-neutral-200"
+            title={nome}
+          >
+            {nome}
+          </span>
+          <span className="block truncate text-neutral-400">{papel}</span>
         </span>
       </DropdownMenuTrigger>
 
@@ -60,7 +65,16 @@ export function MenuUsuario({
         <div className="px-2 py-2">
           <p className="truncate text-sm font-semibold">{nome}</p>
           <p className="truncate text-xs text-muted-foreground">{email}</p>
+          <p className="mt-1 text-xs font-medium text-muted-foreground">{papel}</p>
         </div>
+
+        <DropdownMenuSeparator />
+
+        <DropdownMenuItem
+          render={<Link href="/minha-senha" onClick={onNavigate} />}
+        >
+          <KeyRound className="size-4" /> Minha senha
+        </DropdownMenuItem>
 
         <DropdownMenuSeparator />
 
@@ -96,6 +110,7 @@ export function MenuUsuario({
 
         <form action={logout}>
           <DropdownMenuItem
+            nativeButton
             render={<button type="submit" className="w-full" />}
             className="text-destructive data-highlighted:text-destructive"
           >

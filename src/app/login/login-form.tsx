@@ -1,7 +1,8 @@
 "use client"
 
-import { useActionState, useState } from "react"
-import { Eye, EyeOff, Loader2, Lock, Mail } from "lucide-react"
+import { useActionState } from "react"
+import { Loader2, Lock, UserRound } from "lucide-react"
+import { CampoSenha } from "@/components/campo-senha"
 import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
 import { Label } from "@/components/ui/label"
@@ -18,21 +19,22 @@ const ROTULO = "text-[13px] font-normal text-[#B0B0B0]"
 
 export function LoginForm() {
   const [state, action, pending] = useActionState(login, estadoInicial)
-  const [verSenha, setVerSenha] = useState(false)
 
   return (
     <form action={action} className="mt-12 w-full">
       <div className="mb-[22px] flex flex-col gap-2">
         <Label htmlFor="email" className={ROTULO}>
-          E-mail
+          E-mail ou usuário
         </Label>
         <div className="relative flex items-center">
-          <Mail className="pointer-events-none absolute left-4 z-10 size-3.5 text-[#6B6B6B]" />
+          <UserRound className="pointer-events-none absolute left-4 z-10 size-3.5 text-[#6B6B6B]" />
           <Input
             id="email"
             name="email"
-            type="email"
-            placeholder="seu@email.com.br"
+            type="text"
+            placeholder="nome@exemplo.com ou seu usuário"
+            autoCapitalize="none"
+            spellCheck={false}
             autoComplete="username"
             required
             autoFocus
@@ -47,33 +49,19 @@ export function LoginForm() {
         </Label>
         <div className="relative flex items-center">
           <Lock className="pointer-events-none absolute left-4 z-10 size-3.5 text-[#6B6B6B]" />
-          <Input
+          <CampoSenha
             id="senha"
             name="senha"
-            type={verSenha ? "text" : "password"}
             placeholder="••••••••"
             autoComplete="current-password"
             required
             className={CAMPO}
           />
-          <button
-            type="button"
-            onClick={() => setVerSenha((v) => !v)}
-            aria-label={verSenha ? "Ocultar senha" : "Mostrar senha"}
-            aria-pressed={verSenha}
-            className="absolute right-4 z-10 text-[#6B6B6B] transition-colors hover:text-primary"
-          >
-            {verSenha ? (
-              <EyeOff className="size-3.5" />
-            ) : (
-              <Eye className="size-3.5" />
-            )}
-          </button>
         </div>
       </div>
 
       {state.message && !state.ok && (
-        <p className="mb-4 text-sm font-medium text-destructive">
+        <p role="alert" className="mb-4 text-sm font-medium text-destructive">
           {state.message}
         </p>
       )}

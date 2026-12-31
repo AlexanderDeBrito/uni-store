@@ -2,6 +2,7 @@ import type { Metadata } from "next";
 import { Barlow } from "next/font/google";
 import { Toaster } from "@/components/ui/sonner"
 import { ThemeProvider } from "@/components/theme-provider";
+import { ValidacaoEmPortugues } from "@/components/validacao-em-portugues";
 import "./globals.css";
 
 const barlow = Barlow({
@@ -29,6 +30,7 @@ export default function RootLayout({
       <body className="min-h-full flex flex-col">
         <ThemeProvider>
           {children}
+          <ValidacaoEmPortugues />
           <Toaster position="top-center" richColors />
         </ThemeProvider>
       </body>

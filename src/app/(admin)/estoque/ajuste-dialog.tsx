@@ -1,7 +1,6 @@
 "use client"
 
-import { useActionState, useEffect, useState } from "react"
-import { toast } from "sonner"
+import { useState } from "react"
 import { Loader2 } from "lucide-react"
 import { Button } from "@/components/ui/button"
 import {
@@ -16,10 +15,15 @@ import { Input } from "@/components/ui/input"
 import { Label } from "@/components/ui/label"
 import { NativeSelect } from "@/components/ui/native-select"
 import { Textarea } from "@/components/ui/textarea"
-import { estadoInicial } from "@/server/action-state"
+import { useEnvio } from "@/components/use-envio"
 import { registrarAjuste } from "@/server/estoque"
 
-type VariacaoOption = { id: string; label: string; estoqueAtual: number }
+type VariacaoOption = {
+  id: string
+  label: string
+  estoqueAtual: number
+  reservado: number
+}
 
 export function AjusteDialog({
   variacoes,
@@ -29,17 +33,7 @@ export function AjusteDialog({
   trigger: React.ReactElement
 }) {
   const [open, setOpen] = useState(false)
-  const [state, action, pending] = useActionState(
-    registrarAjuste,
-    estadoInicial
-  )
-
-  useEffect(() => {
-    if (state.ok && state.message) {
-      toast.success(state.message)
-      setOpen(false)
-    }
-  }, [state])
+  const { onSubmit, pending, erro } = useEnvio(registrarAjuste, () => setOpen(false))
 
   return (
     <Dialog open={open} onOpenChange={setOpen}>
@@ -48,11 +42,11 @@ export function AjusteDialog({
         <DialogHeader>
           <DialogTitle>Ajuste manual de estoque</DialogTitle>
           <DialogDescription>
-            Correções de contagem. A observação é obrigatória e fica na
-            trilha de auditoria.
+            Correções de contagem. O motivo é obrigatório e fica no histórico. A
+            saída não alcança peças reservadas.
           </DialogDescription>
         </DialogHeader>
-        <form action={action} className="space-y-4">
+        <form onSubmit={onSubmit} className="space-y-4">
           <div className="space-y-2">
             <Label htmlFor="aj-produto">Produto *</Label>
             <NativeSelect id="aj-produto" name="variacaoId" required defaultValue="">
@@ -61,7 +55,8 @@ export function AjusteDialog({
               </option>
               {variacoes.map((p) => (
                 <option key={p.id} value={p.id}>
-                  {p.label} (saldo: {p.estoqueAtual})
+                  {p.label} (saldo: {p.estoqueAtual}
+                  {p.reservado > 0 && `, reservado: ${p.reservado}`})
                 </option>
               ))}
             </NativeSelect>
@@ -87,18 +82,19 @@ export function AjusteDialog({
             </div>
           </div>
           <div className="space-y-2">
-            <Label htmlFor="aj-obs">Observação (obrigatória) *</Label>
+            <Label htmlFor="aj-obs">Motivo *</Label>
             <Textarea
               id="aj-obs"
               name="observacao"
               rows={2}
+              maxLength={300}
               placeholder='Ex: "Contagem física divergente"'
               required
             />
           </div>
-          {!state.ok && state.message && (
-            <p className="text-sm font-medium text-destructive">
-              {state.message}
+          {erro && (
+            <p role="alert" className="text-sm font-medium text-destructive">
+              {erro}
             </p>
           )}
           <div className="flex justify-end gap-2">

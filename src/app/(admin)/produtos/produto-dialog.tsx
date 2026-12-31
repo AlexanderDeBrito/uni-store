@@ -1,7 +1,6 @@
 "use client"
 
-import { useActionState, useEffect, useMemo, useState } from "react"
-import { toast } from "sonner"
+import { useState } from "react"
 import { Loader2, Plus, Trash2 } from "lucide-react"
 import { Button } from "@/components/ui/button"
 import {
@@ -16,70 +15,78 @@ import { Input } from "@/components/ui/input"
 import { InputNumero } from "@/components/ui/input-numero"
 import { Label } from "@/components/ui/label"
 import { NativeSelect } from "@/components/ui/native-select"
-import { Switch } from "@/components/ui/switch"
 import { Textarea } from "@/components/ui/textarea"
 import { ModeloSelect } from "@/components/modelo-select"
 import { UploadArquivo } from "@/components/upload-arquivo"
+import { useEnvio } from "@/components/use-envio"
 import { TAMANHOS } from "@/lib/constantes"
-import { CATEGORIAS, categoria as infoCategoria, porcoesDeLitros } from "@/lib/produto"
+import {
+  CATEGORIAS_DE_CADASTRO,
+  categoria as infoCategoria,
+} from "@/lib/produto"
 import { cn } from "@/lib/utils"
-import { estadoInicial } from "@/server/action-state"
 import { criarProduto } from "@/server/produtos"
 
 type VariacaoForm = { cor: string; tamanho: string; quantidade: number }
 
-export function ProdutoDialog({
-  modelos,
-  uploadDisponivel,
-  trigger,
-}: {
+type Props = {
   modelos: { id: string; nome: string }[]
   uploadDisponivel: boolean
-  trigger: React.ReactElement
-}) {
+}
+
+export function ProdutoDialog({
+  trigger,
+  ...props
+}: Props & { trigger: React.ReactElement }) {
+  // Formulário novo a cada abertura, mesmo reabrindo antes de terminar de fechar.
+  const [abertura, setAbertura] = useState(0)
   const [open, setOpen] = useState(false)
-  const [state, action, pending] = useActionState(criarProduto, estadoInicial)
+
+  return (
+    <Dialog
+      open={open}
+      onOpenChange={(abrir) => {
+        if (abrir) setAbertura((n) => n + 1)
+        setOpen(abrir)
+      }}
+      disablePointerDismissal
+    >
+      <DialogTrigger render={trigger} />
+      <DialogContent className="max-h-[90vh] overflow-y-auto sm:max-w-2xl">
+        <DialogHeader>
+          <DialogTitle>Novo produto</DialogTitle>
+          <DialogDescription>
+            A categoria define os campos. A quantidade informada aqui já entra
+            no estoque, como estoque inicial.
+          </DialogDescription>
+        </DialogHeader>
+        <ProdutoForm key={abertura} {...props} aoFechar={() => setOpen(false)} />
+      </DialogContent>
+    </Dialog>
+  )
+}
+
+function ProdutoForm({
+  modelos,
+  uploadDisponivel,
+  aoFechar,
+}: Props & { aoFechar: () => void }) {
+  const { onSubmit, pending, erro } = useEnvio(criarProduto, aoFechar)
 
   const [cat, setCat] = useState<string>("VESTUARIO")
   const [variacoes, setVariacoes] = useState<VariacaoForm[]>([
-    { cor: "", tamanho: "M", quantidade: 0 },
+    { cor: "", tamanho: "", quantidade: 0 },
   ])
-  const [modeloId, setModeloId] = useState("")
   // Categorias sem variação usam um único par cor/quantidade
   const [corSimples, setCorSimples] = useState("")
   const [qtdSimples, setQtdSimples] = useState(0)
-  // Alimentos por volume
-  const [unidade, setUnidade] = useState("UNIDADE")
-  const [litros, setLitros] = useState(0)
-  const [ml, setMl] = useState(200)
 
-  const info = infoCategoria(cat)
-  const usaVariacoes = info?.usaVariacoes ?? false
-  const porcoes = useMemo(() => porcoesDeLitros(litros, ml), [litros, ml])
-
-  useEffect(() => {
-    if (state.ok && state.message) {
-      toast.success(state.message)
-      setOpen(false)
-      setVariacoes([{ cor: "", tamanho: "M", quantidade: 0 }])
-      setCorSimples("")
-      setQtdSimples(0)
-      setLitros(0)
-      setModeloId("")
-    }
-  }, [state])
+  const usaVariacoes = infoCategoria(cat)?.usaVariacoes ?? false
 
   // O que vai para o servidor como lista de variações
   const payloadVariacoes: VariacaoForm[] = usaVariacoes
     ? variacoes
-    : [
-        {
-          cor: cat === "ACESSORIO" ? corSimples : "",
-          tamanho: "",
-          quantidade:
-            cat === "ALIMENTO" && unidade === "LITRO" ? porcoes : qtdSimples,
-        },
-      ]
+    : [{ cor: corSimples, tamanho: "", quantidade: qtdSimples }]
 
   function atualizar(index: number, patch: Partial<VariacaoForm>) {
     setVariacoes((prev) =>
@@ -88,322 +95,230 @@ export function ProdutoDialog({
   }
 
   return (
-    <Dialog open={open} onOpenChange={setOpen}>
-      <DialogTrigger render={trigger} />
-      <DialogContent className="max-h-[90vh] overflow-y-auto sm:max-w-2xl">
-        <DialogHeader>
-          <DialogTitle>Novo produto</DialogTitle>
-          <DialogDescription>
-            A categoria define os campos. A quantidade informada aqui já entra
-            no estoque.
-          </DialogDescription>
-        </DialogHeader>
+    <form onSubmit={onSubmit} className="space-y-5">
+      <input type="hidden" name="categoria" value={cat} />
+      <input
+        type="hidden"
+        name="variacoes"
+        value={JSON.stringify(payloadVariacoes)}
+      />
 
-        <form action={action} className="space-y-5">
-          <input type="hidden" name="categoria" value={cat} />
-          <input type="hidden" name="unidadeMedida" value={unidade} />
-          <input
-            type="hidden"
-            name="variacoes"
-            value={JSON.stringify(payloadVariacoes)}
-          />
-
-          {/* Categoria */}
-          <div className="space-y-2">
-            <Label>Categoria *</Label>
-            <div className="grid grid-cols-2 gap-2 sm:grid-cols-4">
-              {CATEGORIAS.map((c) => (
-                <button
-                  key={c.value}
-                  type="button"
-                  onClick={() => setCat(c.value)}
-                  className={cn(
-                    "rounded-xl border p-3 text-left transition-colors",
-                    cat === c.value
-                      ? "border-neutral-900 bg-neutral-900 text-white"
-                      : "border-linha hover:bg-superficie-2"
-                  )}
-                >
-                  <span className="block text-sm font-semibold">{c.label}</span>
-                  <span
-                    className={cn(
-                      "mt-0.5 block text-[11px] leading-tight",
-                      cat === c.value ? "text-neutral-300" : "text-texto-tenue"
-                    )}
-                  >
-                    {c.descricao}
-                  </span>
-                </button>
-              ))}
-            </div>
-          </div>
-
-          <div className="grid gap-4 sm:grid-cols-2">
-            <div className="space-y-2">
-              <Label htmlFor="p-nome">Nome do produto *</Label>
-              <Input
-                id="p-nome"
-                name="nome"
-                placeholder='Ex: "Camiseta Conferência 2026"'
-                required
-              />
-            </div>
-
-            {info?.usaModelo !== "nao" && (
-              <div className="space-y-2">
-                <Label htmlFor="p-modelo">
-                  Modelo {info?.usaModelo === "obrigatorio" && "*"}
-                </Label>
-                <input type="hidden" name="modeloId" value={modeloId} />
-                <ModeloSelect
-                  modelos={modelos}
-                  value={modeloId}
-                  onChange={setModeloId}
-                  required={info?.usaModelo === "obrigatorio"}
-                  uploadDisponivel={uploadDisponivel}
-                />
-              </div>
-            )}
-
-            <div className="space-y-2">
-              <Label htmlFor="p-preco">Preço de venda *</Label>
-              <Input
-                id="p-preco"
-                name="precoVenda"
-                inputMode="decimal"
-                placeholder="R$ 0,00"
-                required
-              />
-            </div>
-            <div className="space-y-2">
-              <Label htmlFor="p-custo">Custo de referência</Label>
-              <Input
-                id="p-custo"
-                name="custoReferencia"
-                inputMode="decimal"
-                placeholder="R$ 0,00"
-              />
-            </div>
-          </div>
-
-          {/* Vestuário: várias cores/tamanhos/quantidades */}
-          {usaVariacoes && (
-            <div className="space-y-3">
-              <div>
-                <Label>Cores, tamanhos e quantidades *</Label>
-                <p className="mt-0.5 text-xs text-texto-tenue">
-                  Cadastre todas as combinações de uma vez — cada linha vira uma
-                  variação com seu próprio estoque.
-                </p>
-              </div>
-              {variacoes.map((v, index) => (
-                <div key={index} className="flex items-end gap-2">
-                  <div className="flex-1 space-y-1">
-                    {index === 0 && (
-                      <span className="text-xs text-texto-tenue">Cor</span>
-                    )}
-                    <Input
-                      value={v.cor}
-                      onChange={(e) => atualizar(index, { cor: e.target.value })}
-                      placeholder="Bordô"
-                      aria-label={`Cor da variação ${index + 1}`}
-                    />
-                  </div>
-                  <div className="w-28 space-y-1">
-                    {index === 0 && (
-                      <span className="text-xs text-texto-tenue">Tamanho</span>
-                    )}
-                    <NativeSelect
-                      value={v.tamanho}
-                      onChange={(e) =>
-                        atualizar(index, { tamanho: e.target.value })
-                      }
-                      aria-label={`Tamanho da variação ${index + 1}`}
-                    >
-                      {TAMANHOS.map((t) => (
-                        <option key={t} value={t}>
-                          {t}
-                        </option>
-                      ))}
-                    </NativeSelect>
-                  </div>
-                  <div className="w-24 space-y-1">
-                    {index === 0 && (
-                      <span className="text-xs text-texto-tenue">Qtd.</span>
-                    )}
-                    <InputNumero
-                      min={0}
-                      valor={v.quantidade}
-                      aoMudar={(n) => atualizar(index, { quantidade: n })}
-                      aria-label={`Quantidade da variação ${index + 1}`}
-                    />
-                  </div>
-                  <Button
-                    type="button"
-                    variant="ghost"
-                    size="icon"
-                    aria-label="Remover variação"
-                    disabled={variacoes.length === 1}
-                    onClick={() =>
-                      setVariacoes((prev) => prev.filter((_, i) => i !== index))
-                    }
-                  >
-                    <Trash2 className="size-4" />
-                  </Button>
-                </div>
-              ))}
-              <Button
-                type="button"
-                variant="outline"
-                size="sm"
-                onClick={() =>
-                  setVariacoes((prev) => [
-                    ...prev,
-                    {
-                      cor: prev[prev.length - 1]?.cor ?? "",
-                      tamanho: "M",
-                      quantidade: 0,
-                    },
-                  ])
-                }
-              >
-                <Plus className="size-4" /> Adicionar cor/tamanho
-              </Button>
-            </div>
-          )}
-
-          {/* Acessório / Institucional: cor opcional + quantidade */}
-          {!usaVariacoes && cat !== "ALIMENTO" && (
-            <div className="grid gap-4 sm:grid-cols-2">
-              {cat === "ACESSORIO" && (
-                <div className="space-y-2">
-                  <Label htmlFor="p-cor">Cor</Label>
-                  <Input
-                    id="p-cor"
-                    value={corSimples}
-                    onChange={(e) => setCorSimples(e.target.value)}
-                    placeholder="opcional"
-                  />
-                </div>
+      {/* Categoria */}
+      <div className="space-y-2">
+        <Label>Categoria *</Label>
+        <div className="grid grid-cols-2 gap-2">
+          {CATEGORIAS_DE_CADASTRO.map((c) => (
+            <button
+              key={c.value}
+              type="button"
+              aria-pressed={cat === c.value}
+              onClick={() => setCat(c.value)}
+              className={cn(
+                "min-w-0 rounded-xl border p-3 text-left break-words transition-colors",
+                cat === c.value
+                  ? "border-neutral-900 bg-neutral-900 text-white"
+                  : "border-linha hover:bg-superficie-2"
               )}
-              <div className="space-y-2">
-                <Label htmlFor="p-qtd">Quantidade *</Label>
-                <InputNumero
-                  id="p-qtd"
-                  min={0}
-                  valor={qtdSimples}
-                  aoMudar={setQtdSimples}
+            >
+              <span className="block text-sm font-semibold">{c.label}</span>
+              <span
+                className={cn(
+                  "mt-0.5 block text-[11px] leading-tight",
+                  cat === c.value ? "text-neutral-300" : "text-texto-tenue"
+                )}
+              >
+                {c.descricao}
+              </span>
+            </button>
+          ))}
+        </div>
+      </div>
+
+      <div className="grid gap-4 sm:grid-cols-2">
+        <div className="space-y-2">
+          <Label htmlFor="p-nome">Nome do produto *</Label>
+          <Input
+            id="p-nome"
+            name="nome"
+            placeholder='Ex: "Camiseta Conferência 2026"'
+            required
+          />
+        </div>
+
+        <div className="space-y-2">
+          <Label htmlFor="p-modelo">Modelo *</Label>
+          <ModeloSelect
+            id="p-modelo"
+            modelos={modelos}
+            uploadDisponivel={uploadDisponivel}
+          />
+        </div>
+
+        <div className="space-y-2">
+          <Label htmlFor="p-preco">Preço de venda *</Label>
+          <Input
+            id="p-preco"
+            name="precoVenda"
+            inputMode="decimal"
+            placeholder="R$ 0,00"
+            required
+          />
+        </div>
+        <div className="space-y-2">
+          <Label htmlFor="p-custo">Custo de referência</Label>
+          <Input
+            id="p-custo"
+            name="custoReferencia"
+            inputMode="decimal"
+            placeholder="R$ 0,00"
+          />
+        </div>
+      </div>
+
+      {/* Vestuário: várias cores/tamanhos/quantidades */}
+      {usaVariacoes ? (
+        <div className="space-y-3">
+          <div>
+            <Label>Cores, tamanhos e quantidades *</Label>
+            <p className="mt-0.5 text-xs text-texto-tenue">
+              Cadastre todas as combinações de uma vez — cada linha vira uma
+              variação com seu próprio estoque. Cor que já existe mantém a
+              grafia cadastrada.
+            </p>
+          </div>
+          {variacoes.map((v, index) => (
+            <div key={index} className="flex items-end gap-2">
+              <div className="min-w-0 flex-1 space-y-1">
+                {index === 0 && (
+                  <span className="text-xs text-texto-tenue">Cor</span>
+                )}
+                <Input
+                  value={v.cor}
+                  onChange={(e) => atualizar(index, { cor: e.target.value })}
+                  placeholder="Bordô"
+                  aria-label={`Cor da variação ${index + 1}`}
                 />
               </div>
-            </div>
-          )}
-
-          {/* Alimento: unidade ou litros com cálculo por copo */}
-          {cat === "ALIMENTO" && (
-            <div className="space-y-4 rounded-xl border border-linha p-4">
-              <div className="space-y-2">
-                <Label htmlFor="p-unidade">Tipo de quantidade *</Label>
+              <div className="w-24 space-y-1 sm:w-28">
+                {index === 0 && (
+                  <span className="text-xs text-texto-tenue">Tamanho</span>
+                )}
                 <NativeSelect
-                  id="p-unidade"
-                  value={unidade}
-                  onChange={(e) => setUnidade(e.target.value)}
+                  value={v.tamanho}
+                  onChange={(e) =>
+                    atualizar(index, { tamanho: e.target.value })
+                  }
+                  aria-label={`Tamanho da variação ${index + 1}`}
+                  required
                 >
-                  <option value="UNIDADE">
-                    Unidade (garrafa, lata, barra)
+                  <option value="" disabled>
+                    Escolha
                   </option>
-                  <option value="LITRO">Litros (café, chocolate quente)</option>
+                  {TAMANHOS.map((t) => (
+                    <option key={t} value={t}>
+                      {t}
+                    </option>
+                  ))}
                 </NativeSelect>
               </div>
-
-              {unidade === "UNIDADE" ? (
-                <div className="space-y-2">
-                  <Label htmlFor="p-qtd-alim">Quantidade *</Label>
-                  <InputNumero
-                    id="p-qtd-alim"
-                    min={0}
-                    valor={qtdSimples}
-                    aoMudar={setQtdSimples}
-                  />
-                </div>
-              ) : (
-                <>
-                  <div className="grid grid-cols-2 gap-3">
-                    <div className="space-y-2">
-                      <Label htmlFor="p-litros">Total em litros *</Label>
-                      <Input
-                        id="p-litros"
-                        type="number"
-                        min={0}
-                        step="0.1"
-                        value={litros}
-                        onChange={(e) =>
-                          setLitros(Math.max(0, Number(e.target.value) || 0))
-                        }
-                      />
-                    </div>
-                    <div className="space-y-2">
-                      <Label htmlFor="p-ml">Tamanho do copo (ml) *</Label>
-                      <InputNumero
-                        id="p-ml"
-                        name="mlPorPorcao"
-                        min={1}
-                        valor={ml}
-                        aoMudar={setMl}
-                      />
-                    </div>
-                  </div>
-                  <div className="flex items-center justify-between rounded-lg bg-neutral-950 px-4 py-3 text-white">
-                    <span className="text-xs tracking-widest text-texto-tenue uppercase">
-                      Porções calculadas
-                    </span>
-                    <span className="text-xl font-bold">{porcoes}</span>
-                  </div>
-                  <p className="text-xs text-texto-tenue">
-                    {litros} L ÷ {ml} ml = {porcoes} copos, que entram no estoque.
-                  </p>
-                </>
-              )}
+              <div className="w-16 space-y-1 sm:w-24">
+                {index === 0 && (
+                  <span className="text-xs text-texto-tenue">Qtd.</span>
+                )}
+                <InputNumero
+                  min={0}
+                  valor={v.quantidade}
+                  aoMudar={(n) => atualizar(index, { quantidade: n })}
+                  aria-label={`Quantidade da variação ${index + 1}`}
+                />
+              </div>
+              <Button
+                type="button"
+                variant="ghost"
+                size="icon"
+                aria-label={`Remover variação ${index + 1}`}
+                disabled={variacoes.length === 1}
+                onClick={() =>
+                  setVariacoes((prev) => prev.filter((_, i) => i !== index))
+                }
+              >
+                <Trash2 className="size-4" />
+              </Button>
             </div>
-          )}
-
+          ))}
+          <Button
+            type="button"
+            variant="outline"
+            size="sm"
+            onClick={() =>
+              setVariacoes((prev) => [
+                ...prev,
+                {
+                  cor: prev[prev.length - 1]?.cor ?? "",
+                  tamanho: "",
+                  quantidade: 0,
+                },
+              ])
+            }
+          >
+            <Plus className="size-4" /> Adicionar cor/tamanho
+          </Button>
+        </div>
+      ) : (
+        <div className="grid gap-4 sm:grid-cols-2">
           <div className="space-y-2">
-            <Label htmlFor="p-descricao">Descrição</Label>
-            <Textarea id="p-descricao" name="descricao" rows={2} />
+            <Label htmlFor="p-cor">Cor</Label>
+            <Input
+              id="p-cor"
+              value={corSimples}
+              onChange={(e) => setCorSimples(e.target.value)}
+              placeholder="opcional"
+            />
           </div>
-
-          <UploadArquivo
-            pasta="produtos"
-            rotulo="Imagem do produto (PNG, JPEG ou PDF)"
-            campoUrl="imagemUrl"
-            campoNome="imagemNome"
-            campoTipo="imagemTipo"
-            disponivel={uploadDisponivel}
-          />
-          <p className="-mt-1 text-xs text-texto-tenue">
-            Sem imagem própria, o card usa a arte do modelo.
-          </p>
-
-          {!state.ok && state.message && (
-            <p className="text-sm font-medium text-destructive">
-              {state.message}
-            </p>
-          )}
-
-          <div className="flex justify-end gap-2">
-            <Button
-              type="button"
-              variant="outline"
-              onClick={() => setOpen(false)}
-            >
-              Cancelar
-            </Button>
-            <Button type="submit" disabled={pending}>
-              {pending && <Loader2 className="animate-spin" />}
-              Cadastrar produto
-            </Button>
+          <div className="space-y-2">
+            <Label htmlFor="p-qtd">Quantidade *</Label>
+            <InputNumero
+              id="p-qtd"
+              min={0}
+              valor={qtdSimples}
+              aoMudar={setQtdSimples}
+            />
           </div>
-        </form>
-      </DialogContent>
-    </Dialog>
+        </div>
+      )}
+
+      <div className="space-y-2">
+        <Label htmlFor="p-descricao">Descrição</Label>
+        <Textarea id="p-descricao" name="descricao" rows={2} />
+      </div>
+
+      <UploadArquivo
+        pasta="produtos"
+        rotulo="Imagem do produto (PNG, JPEG ou PDF)"
+        campoUrl="imagemUrl"
+        campoNome="imagemNome"
+        campoTipo="imagemTipo"
+        disponivel={uploadDisponivel}
+      />
+      <p className="-mt-1 text-xs text-texto-tenue">
+        Sem imagem própria, o card usa a arte do modelo.
+      </p>
+
+      {erro && (
+        <p role="alert" className="text-sm font-medium text-destructive">
+          {erro}
+        </p>
+      )}
+
+      <div className="flex justify-end gap-2">
+        <Button type="button" variant="outline" onClick={aoFechar}>
+          Cancelar
+        </Button>
+        <Button type="submit" disabled={pending}>
+          {pending && <Loader2 className="animate-spin" />}
+          Cadastrar produto
+        </Button>
+      </div>
+    </form>
   )
 }

@@ -11,15 +11,66 @@ datasource db {
   directUrl = env("DIRECT_URL") // conexão direta (porta 5432) para migrações
 }
 
-model Usuario {
-  id        String   @id @default(cuid())
-  nome      String
-  email     String   @unique
-  senhaHash String
-  criadoEm  DateTime @default(now())
+enum PapelUsuario {
+  ADMIN // tudo
+  OPERADOR // vendedor; ver src/lib/permissoes.ts
+}
 
-  movimentacoes MovimentacaoEstoque[]
-  vendas        Venda[]
+model Usuario {
+  id              String       @id @default(cuid())
+  nome            String
+  email           String       @unique // identificador de login: e-mail ou nome simples
+  senhaHash       String
+  papel           PapelUsuario @default(OPERADOR)
+  ativo           Boolean      @default(true)
+  ultimoAcesso    DateTime?
+  versaoSessao    Int          @default(0) // incrementar derruba as sessões abertas
+  deveTrocarSenha Boolean      @default(false)
+  criadoEm        DateTime     @default(now())
+  atualizadoEm    DateTime     @default(now()) @updatedAt
+
+  movimentacoes         MovimentacaoEstoque[]
+  vendas                Venda[]
+  pedidosCriados        PedidoProducao[]       @relation("PedidoCriador")
+  pedidosEncerrados     PedidoProducao[]       @relation("PedidoEncerrador")
+  recebimentos          Recebimento[]
+  solicitacoesAprovadas Solicitacao[]          @relation("SolicitacaoAprovador")
+  solicitacoesEntregues Solicitacao[]          @relation("SolicitacaoEntregador")
+  solicitacaoHistoricos SolicitacaoHistorico[]
+  auditoriasFeitas      AuditoriaAcesso[]      @relation("AuditoriaAutor")
+  auditoriasSofridas    AuditoriaAcesso[]      @relation("AuditoriaAlvo")
+}
+
+enum AcaoAuditoria {
+  USUARIO_CRIADO
+  USUARIO_EDITADO
+  PAPEL_ALTERADO
+  ACESSO_REVOGADO
+  ACESSO_REATIVADO
+  SENHA_REDEFINIDA // por outra pessoa ou pelo script do servidor
+  SENHA_ALTERADA // pelo próprio usuário
+}
+
+/// Quem mexeu no acesso de quem.
+model AuditoriaAcesso {
+  id       String        @id @default(cuid())
+  acao     AcaoAuditoria
+  autorId  String? // nulo = script rodado no servidor
+  autor    Usuario?      @relation("AuditoriaAutor", fields: [autorId], references: [id], onDelete: Restrict)
+  alvoId   String
+  alvo     Usuario       @relation("AuditoriaAlvo", fields: [alvoId], references: [id])
+  detalhe  Json?
+  criadoEm DateTime      @default(now())
+
+  @@index([alvoId, criadoEm])
+}
+
+/// Contador de tentativas (login, envios públicos). Ver src/lib/limite-tentativas.ts.
+model LimiteTentativa {
+  chave        String    @id
+  contagem     Int
+  janelaInicio DateTime
+  bloqueadoAte DateTime?
 }
 
 model Setor {
@@ -88,6 +139,13 @@ enum UnidadeMedida {
   LITRO // convertido em porções pelo tamanho do copo
 }
 
+/// Grafia única de cada cor. "Bordô", "bordo" e "BORDÔ" têm a mesma chave.
+/// Preenchida conforme as cores são usadas; ver src/lib/cores.ts.
+model Cor {
+  chave String @id // sem acento, minúscula, espaços aparados
+  nome  String // como aparece nas telas
+}
+
 /// Item da vitrine. As cores/tamanhos e o estoque ficam nas variações.
 model Produto {
   id              String           @id @default(cuid())
@@ -151,6 +209,7 @@ enum OrigemMovimentacao {
   RETIRADA_RESERVA
   CANCELAMENTO_RESERVA
   VENDA_RESERVA // saída gerada pela retirada de uma reserva
+  ESTOQUE_INICIAL // quantidade informada ao cadastrar o produto ou a variação
 }
 
 model MovimentacaoEstoque {
@@ -167,11 +226,14 @@ model MovimentacaoEstoque {
   venda         Venda?             @relation(fields: [vendaId], references: [id], onDelete: SetNull)
   pedidoId      String?
   pedido        PedidoProducao?    @relation(fields: [pedidoId], references: [id], onDelete: SetNull)
+  recebimentoId String?
+  recebimento   Recebimento?       @relation(fields: [recebimentoId], references: [id], onDelete: SetNull)
   usuarioId     String?
   usuario       Usuario?           @relation(fields: [usuarioId], references: [id])
   criadoEm      DateTime           @default(now())
 
   @@index([variacaoId, data])
+  @@index([data])
 }
 
 enum FormaPagamento {
@@ -195,10 +257,24 @@ model Evento {
   local        String?
   dataInicio   DateTime
   dataFim      DateTime?
-  prazoReserva DateTime? // depois disso o link público fecha
   status       StatusEvento @default(PLANEJADO)
-  criadoEm     DateTime     @default(now())
-  atualizadoEm DateTime     @updatedAt
+
+  // Link público de reserva (/r/<slug>). Só abre publicado, com o evento ATIVO e
+  // dentro do prazo; ver src/lib/reservas.ts.
+  reservaPublicada   Boolean   @default(false)
+  prazoReserva       DateTime? // depois disso o link fecha; vazio = sem prazo
+  reservaMaxPecas    Int? // teto de peças em aberto por telefone; vazio = sem teto
+  reservaExpiraHoras Int? // horas para retirar; vazio = até o fim do evento
+
+  // Link do pedido do líder (/solicitacao/<slug>). Só abre se publicado e dentro
+  // da janela; ver src/lib/campanha.ts.
+  pedidoPublicado Boolean   @default(false)
+  pedidoAbreEm    DateTime? // vazio = abre assim que publicado
+  pedidoFechaEm   DateTime? // vazio = sem prazo
+  pedidoMaxPecas  Int? // teto de peças por pedido; vazio = só o teto do sistema
+
+  criadoEm     DateTime @default(now())
+  atualizadoEm DateTime @updatedAt
 
   vendas       Venda[]
   reservas     Reserva[]
@@ -208,29 +284,32 @@ model Evento {
 }
 
 model Venda {
-  id             String         @id @default(cuid())
-  clienteId      String?
-  cliente        Cliente?       @relation(fields: [clienteId], references: [id])
-  clienteNome    String // sempre preenchido (único campo obrigatório do cliente)
-  congregacaoId  String?
-  congregacao    Congregacao?   @relation(fields: [congregacaoId], references: [id])
-  liderNome      String?
-  eventoId       String?
-  evento         Evento?        @relation(fields: [eventoId], references: [id], onDelete: SetNull)
-  formaPagamento FormaPagamento
-  total          Int // centavos
-  lucroTotal     Int? // centavos; null = "não calculado"
-  observacoes    String?
-  data           DateTime       @default(now())
-  usuarioId      String?
-  usuario        Usuario?       @relation(fields: [usuarioId], references: [id])
-  criadoEm       DateTime       @default(now())
-  atualizadoEm   DateTime       @updatedAt
+  id                String         @id @default(cuid())
+  // Gerada pelo formulário: o mesmo envio repetido não vira outra venda.
+  chaveIdempotencia String?        @unique
+  clienteId         String?
+  cliente           Cliente?       @relation(fields: [clienteId], references: [id])
+  clienteNome       String // sempre preenchido (único campo obrigatório do cliente)
+  congregacaoId     String?
+  congregacao       Congregacao?   @relation(fields: [congregacaoId], references: [id])
+  liderNome         String?
+  eventoId          String?
+  evento            Evento?        @relation(fields: [eventoId], references: [id], onDelete: SetNull)
+  formaPagamento    FormaPagamento
+  total             Int // centavos
+  lucroTotal        Int? // centavos; null = "não calculado"
+  observacoes       String?
+  data              DateTime       @default(now())
+  usuarioId         String?
+  usuario           Usuario?       @relation(fields: [usuarioId], references: [id])
+  criadoEm          DateTime       @default(now())
+  atualizadoEm      DateTime       @updatedAt
 
   itens         VendaItem[]
   movimentacoes MovimentacaoEstoque[]
   pagamentos    VendaPagamento[]
   reserva       Reserva?
+  solicitacao   Solicitacao?
 
   @@index([data])
 }
@@ -252,13 +331,15 @@ enum StatusReserva {
   RESERVADA
   RETIRADA
   CANCELADA
-  INADIMPLENTE // não veio buscar; as peças voltam a ficar disponíveis
+  INADIMPLENTE // não retirada: o evento passou ou a equipe marcou
+  EXPIRADA // passou do prazo de retirada (expiraEm)
 }
 
-/// Reserva feita pelo cliente no link público do evento; baixa o estoque só na retirada.
+/// Reserva feita pelo cliente no link público do evento. Prende peça que já existe,
+/// ao contrário da Solicitacao; a baixa e o pagamento acontecem na retirada.
 model Reserva {
   id             String          @id @default(cuid())
-  codigo         String          @unique // ex: R-0042
+  codigo         String          @unique // ex: R-0042; ver gerarCodigoReserva
   nome           String
   telefone       String
   cpf            String?
@@ -270,13 +351,16 @@ model Reserva {
   status         StatusReserva   @default(RESERVADA)
   observacoes    String?
   dataReserva    DateTime        @default(now())
+  expiraEm       DateTime? // prazo próprio; vazio = até o fim do evento
   dataRetirada   DateTime?
+  encerradaEm    DateTime? // cancelada, não retirada ou expirada; peças devolvidas
   vendaId        String?         @unique // venda gerada na retirada
   venda          Venda?          @relation(fields: [vendaId], references: [id], onDelete: SetNull)
 
   itens ReservaItem[]
 
   @@index([eventoId, status])
+  @@index([status, expiraEm])
 }
 
 model ReservaItem {
@@ -302,47 +386,140 @@ model EventoProduto {
   @@unique([eventoId, variacaoId])
 }
 
+/// Passagens permitidas em src/lib/solicitacao-status.ts.
 enum StatusSolicitacao {
-  ABERTA // recebida, ainda sendo consolidada
-  EM_PRODUCAO // virou pedido de produção
-  ATENDIDA // peças entregues à congregação
+  ABERTA // recebida; o líder ainda pode alterar
+  EM_PRODUCAO // entrou num pedido de produção
+  ATENDIDA // entregue ou retirada
   CANCELADA
+  APROVADA // conferida pela equipe; travada para o líder
+  PRONTA // peças separadas, esperando a retirada
 }
 
-/// Solicitação nominal que o líder faz pela congregação dele antes de um evento
-/// grande (conferência). Serve para dimensionar a produção: por isso NÃO prende
-/// estoque como a Reserva — na conferência as peças ainda nem foram fabricadas.
+/// Pedido que o líder faz pela congregação dele antes de um evento grande, por
+/// link, depois de se identificar com o Google. Serve para dimensionar a
+/// produção: NÃO prende estoque nem é limitado pelo saldo, ao contrário da
+/// Reserva. A baixa acontece só na entrega, pela venda.
 model Solicitacao {
   id            String            @id @default(cuid())
-  codigo        String            @unique // ex: S-0042
+  codigo        String            @unique // protocolo, ex: S-0042; ver src/lib/solicitacoes.ts
   eventoId      String
   evento        Evento            @relation(fields: [eventoId], references: [id], onDelete: Cascade)
   congregacaoId String
   congregacao   Congregacao       @relation(fields: [congregacaoId], references: [id])
   liderNome     String
-  liderTelefone String
+  liderTelefone String?
   observacoes   String?
   status        StatusSolicitacao @default(ABERTA)
   criadoEm      DateTime          @default(now())
   atualizadoEm  DateTime          @updatedAt
 
-  itens SolicitacaoItem[]
+  // Quem enviou, pela conta Google conferida no servidor. Não é usuário do
+  // sistema. Nulos nas solicitações antigas, de quando o link era anônimo.
+  googleSub        String?
+  solicitanteNome  String?
+  solicitanteEmail String?
 
+  formaPagamento      FormaPagamento? // pretendida; a efetiva vai na venda
+  tokenAcompanhamento String?         @unique // abre /pedido/<token>
+  alteracoesLider     Int             @default(0) // quantas vezes o líder alterou
+
+  aprovadoEm         DateTime?
+  aprovadoPorId      String?
+  aprovadoPor        Usuario?  @relation("SolicitacaoAprovador", fields: [aprovadoPorId], references: [id])
+  prontoEm           DateTime?
+  entregueEm         DateTime?
+  entreguePorId      String?
+  entreguePor        Usuario?  @relation("SolicitacaoEntregador", fields: [entreguePorId], references: [id])
+  canceladoEm        DateTime?
+  motivoCancelamento String?
+
+  pedidoProducaoId String? // pedido de fábrica que a incluiu
+  pedidoProducao   PedidoProducao? @relation(fields: [pedidoProducaoId], references: [id], onDelete: SetNull)
+  vendaId          String?         @unique // venda gerada na entrega
+  venda            Venda?          @relation(fields: [vendaId], references: [id], onDelete: SetNull)
+
+  itens     SolicitacaoItem[]
+  historico SolicitacaoHistorico[]
+  emails    EmailEnvio[]
+
+  // Um pedido por conta Google por campanha (nulos não colidem).
+  @@unique([eventoId, googleSub])
   @@index([eventoId, status])
+  @@index([pedidoProducaoId])
 }
 
 /// Uma linha por pessoa: é o "nome nominal" que o líder informa, para se saber
 /// exatamente quem pediu cada peça/tamanho.
 model SolicitacaoItem {
-  id            String      @id @default(cuid())
-  solicitacaoId String
-  solicitacao   Solicitacao @relation(fields: [solicitacaoId], references: [id], onDelete: Cascade)
-  pessoaNome    String
-  variacaoId    String
-  variacao      Variacao    @relation(fields: [variacaoId], references: [id])
-  quantidade    Int         @default(1)
+  id                 String      @id @default(cuid())
+  solicitacaoId      String
+  solicitacao        Solicitacao @relation(fields: [solicitacaoId], references: [id], onDelete: Cascade)
+  pessoaNome         String
+  variacaoId         String
+  variacao           Variacao    @relation(fields: [variacaoId], references: [id])
+  quantidade         Int         @default(1)
+  precoUnitario      Int? // centavos; retrato do preço no envio (nulo nas antigas)
+  quantidadeEntregue Int? // preenchida na entrega; pode ser menor que a pedida
 
   @@index([solicitacaoId])
+}
+
+enum AutorHistorico {
+  LIDER
+  EQUIPE // com usuarioId
+  SISTEMA
+}
+
+/// Tudo que aconteceu com a solicitação, do envio à entrega.
+model SolicitacaoHistorico {
+  id            String             @id @default(cuid())
+  solicitacaoId String
+  solicitacao   Solicitacao        @relation(fields: [solicitacaoId], references: [id], onDelete: Cascade)
+  autor         AutorHistorico
+  usuarioId     String?
+  usuario       Usuario?           @relation(fields: [usuarioId], references: [id])
+  descricao     String // o que mudou, com o antes e o depois
+  statusDe      StatusSolicitacao?
+  statusPara    StatusSolicitacao?
+  criadoEm      DateTime           @default(now())
+
+  @@index([solicitacaoId, criadoEm])
+}
+
+enum TipoEmail {
+  RECEBIDO
+  ATUALIZADO // o líder alterou
+  APROVADO
+  PRONTO
+  ENTREGUE // comprovante da entrega
+  CANCELADO
+}
+
+enum StatusEmail {
+  PENDENTE
+  ENVIADO
+  FALHOU
+}
+
+/// Fila de saída. Nasce na mesma transação do que aconteceu; o envio é depois.
+/// O corpo não é gravado: é montado do pedido na hora de enviar.
+model EmailEnvio {
+  id                String      @id @default(cuid())
+  solicitacaoId     String
+  solicitacao       Solicitacao @relation(fields: [solicitacaoId], references: [id], onDelete: Cascade)
+  tipo              TipoEmail
+  destinatario      String
+  assunto           String
+  status            StatusEmail @default(PENDENTE)
+  tentativas        Int         @default(0)
+  ultimaTentativaEm DateTime?
+  ultimoErro        String? // texto curto, sem segredo
+  ocorridoEm        DateTime // quando aconteceu o que o e-mail conta
+  enviadoEm         DateTime?
+  criadoEm          DateTime    @default(now())
+
+  @@index([solicitacaoId, criadoEm])
 }
 
 /// Permite dividir o pagamento (parte dinheiro, parte cartão, parte Pix).
@@ -356,11 +533,14 @@ model VendaPagamento {
   @@index([vendaId])
 }
 
+/// Passagens permitidas em src/lib/pedidos.ts.
 enum StatusPedidoProducao {
-  ENCOMENDADO
+  ENCOMENDADO // enviado ao fornecedor
   RECEBIDO_PARCIAL
   RECEBIDO
-  CANCELADO
+  CANCELADO // só enquanto nada chegou
+  EM_PRODUCAO // o fornecedor começou a fazer
+  ENCERRADO // fechado com falta: o resto não vem mais
 }
 
 /// Pedido de fabricação enviado ao fornecedor; ao confirmar recebimento vira estoque.
@@ -373,18 +553,27 @@ model PedidoProducao {
   dataPedido          DateTime
   dataPrevisaoEntrega DateTime
   dataRecebimento     DateTime?
-  precoPorPeca        Int // centavos
+  precoPorPeca        Int // centavos; padrão dos itens sem preço próprio
   precoVendaSugerido  Int? // centavos; usado ao criar SKUs novas no recebimento
   arteUrl             String? // arte no Supabase Storage
   arteNome            String?
   arteTipo            String?
   status              StatusPedidoProducao @default(ENCOMENDADO)
   observacoes         String?
+  criadoPorId         String? // nulo nos pedidos antigos
+  criadoPor           Usuario?             @relation("PedidoCriador", fields: [criadoPorId], references: [id])
+  // Cancelamento ou encerramento com falta.
+  encerradoEm         DateTime?
+  encerradoPorId      String?
+  encerradoPor        Usuario?             @relation("PedidoEncerrador", fields: [encerradoPorId], references: [id])
+  motivoEncerramento  String?
   criadoEm            DateTime             @default(now())
   atualizadoEm        DateTime             @updatedAt
 
   itens         PedidoProducaoItem[]
   movimentacoes MovimentacaoEstoque[]
+  recebimentos  Recebimento[]
+  solicitacoes  Solicitacao[]
 
   @@index([status, dataPrevisaoEntrega])
 }
@@ -398,7 +587,43 @@ model PedidoProducaoItem {
   cor                String
   tamanho            String
   quantidadePedida   Int
-  quantidadeRecebida Int            @default(0)
+  quantidadeRecebida Int            @default(0) // só peças boas, as que entraram no estoque
+  precoUnitario      Int? // centavos; nulo = usa o precoPorPeca do pedido
+
+  recebimentos RecebimentoItem[]
 
   @@index([pedidoId])
+}
+
+/// Uma contagem do que chegou da fábrica. Um pedido pode ter várias.
+model Recebimento {
+  id                String         @id @default(cuid())
+  // Gerada ao abrir a contagem: o mesmo envio repetido não entra duas vezes.
+  chaveIdempotencia String         @unique
+  pedidoId          String
+  pedido            PedidoProducao @relation(fields: [pedidoId], references: [id])
+  usuarioId         String
+  usuario           Usuario        @relation(fields: [usuarioId], references: [id])
+  observacao        String?
+  criadoEm          DateTime       @default(now())
+
+  itens         RecebimentoItem[]
+  movimentacoes MovimentacaoEstoque[]
+
+  @@index([pedidoId, criadoEm])
+}
+
+model RecebimentoItem {
+  id                 String             @id @default(cuid())
+  recebimentoId      String
+  recebimento        Recebimento        @relation(fields: [recebimentoId], references: [id], onDelete: Cascade)
+  pedidoItemId       String
+  pedidoItem         PedidoProducaoItem @relation(fields: [pedidoItemId], references: [id])
+  quantidadeBoa      Int // entrou no estoque
+  quantidadeAvariada Int                @default(0) // não entra no estoque
+  motivoAvaria       String?
+  quantidadeSobra    Int                @default(0) // parte da boa que passou do pedido
+
+  @@unique([recebimentoId, pedidoItemId])
+  @@index([pedidoItemId])
 }

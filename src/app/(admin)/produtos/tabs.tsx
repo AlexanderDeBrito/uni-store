@@ -20,6 +20,7 @@ export function ProdutosTabs() {
           <Link
             key={aba.href}
             href={aba.href}
+            aria-current={ativo ? "page" : undefined}
             className={cn(
               "rounded-lg px-4 py-1.5 text-sm font-medium transition-colors",
               ativo

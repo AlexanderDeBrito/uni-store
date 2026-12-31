@@ -1,58 +1,72 @@
-import { notFound } from "next/navigation"
+import type { Metadata } from "next"
+import { cache } from "react"
 import { CalendarDays, Clock, MapPin } from "lucide-react"
+import { formatarData, formatarDataHora } from "@/lib/data"
 import { db } from "@/lib/db"
 import { descreverVariacao } from "@/lib/produto"
+import { RESERVA_INDISPONIVEL, situacaoDaReserva } from "@/lib/reservas"
+import { liberarReservasVencidas } from "@/lib/vencimentos"
 import { MarcaCompleta } from "@/components/layout/marca"
+import {
+  AvisoPublico,
+  MolduraPublica,
+} from "@/components/pedido/moldura-publica"
 import { ReservaForm } from "./reserva-form"
 
 export const dynamic = "force-dynamic"
 
-export async function generateMetadata({
-  params,
-}: {
-  params: Promise<{ slug: string }>
-}) {
-  const { slug } = await params
-  const evento = await db.evento.findUnique({ where: { slug } })
-  return { title: evento ? `Reservar — ${evento.nome}` : "Reserva — UNI STORE" }
+const buscarEvento = cache((slug: string) =>
+  db.evento.findUnique({ where: { slug } })
+)
+
+type Props = { params: Promise<{ slug: string }> }
+
+export async function generateMetadata({ params }: Props): Promise<Metadata> {
+  const evento = await buscarEvento((await params).slug)
+  return {
+    title: evento?.reservaPublicada
+      ? `Reservar — ${evento.nome}`
+      : "Reserva — UNI STORE",
+    robots: { index: false, follow: false },
+  }
 }
 
-function Aviso({ titulo, texto }: { titulo: string; texto: string }) {
-  return (
-    <div className="rounded-2xl bg-white p-8 text-center">
-      <h2 className="text-lg font-semibold text-neutral-900">{titulo}</h2>
-      <p className="mt-2 text-sm text-neutral-500">{texto}</p>
-    </div>
-  )
-}
+export default async function ReservaPublicaPage({ params }: Props) {
+  const evento = await buscarEvento((await params).slug)
+  // Link inexistente e não publicado respondem igual.
+  if (!evento?.reservaPublicada) {
+    return (
+      <MolduraPublica etiqueta="Reserva de evento">
+        <AvisoPublico {...RESERVA_INDISPONIVEL} />
+      </MolduraPublica>
+    )
+  }
+  const situacao = situacaoDaReserva(evento)
 
-export default async function ReservaPublicaPage({
-  params,
-}: {
-  params: Promise<{ slug: string }>
-}) {
-  const { slug } = await params
-
-  const evento = await db.evento.findUnique({
-    where: { slug },
-    include: {
-      produtos: {
-        include: { variacao: { include: { produto: true } } },
-      },
-    },
-  })
-  if (!evento) notFound()
-
-  const [setores, congregacoes] = await Promise.all([
-    db.setor.findMany({ where: { ativo: true }, orderBy: { nome: "asc" } }),
-    db.congregacao.findMany({ where: { ativo: true }, orderBy: { nome: "asc" } }),
-  ])
-
-  const expirado = evento.prazoReserva !== null && evento.prazoReserva < new Date()
-  const encerrado = evento.status === "ENCERRADO"
+  // Fechada: as opções do formulário nem são lidas.
+  if (situacao.aberta) await liberarReservasVencidas()
+  const [produtos, setores, congregacoes] = situacao.aberta
+    ? await Promise.all([
+        db.eventoProduto.findMany({
+          where: { eventoId: evento.id },
+          include: { variacao: { include: { produto: true } } },
+        }),
+        db.setor.findMany({
+          where: { ativo: true },
+          orderBy: { nome: "asc" },
+          select: { id: true, nome: true },
+        }),
+        // Só o que o seletor usa: o nome do líder não vai ao navegador.
+        db.congregacao.findMany({
+          where: { ativo: true },
+          orderBy: { nome: "asc" },
+          select: { id: true, nome: true, setorId: true },
+        }),
+      ])
+    : [[], [], []]
 
   // Só entram peças escolhidas para este evento e que ainda têm saldo livre.
-  const disponiveis = evento.produtos
+  const disponiveis = produtos
     .map((ep) => ({
       id: ep.variacao.id,
       label: `${ep.variacao.produto.nome} ${descreverVariacao(ep.variacao)}`,
@@ -67,15 +81,19 @@ export default async function ReservaPublicaPage({
         <div className="mb-8 flex flex-col items-center text-center">
           <MarcaCompleta tamanho={96} priority />
           <h1 className="mt-5 text-3xl font-bold text-white">{evento.nome}</h1>
+          <p className="mt-2 text-sm text-neutral-300">
+            Reserve peças que já estão prontas. Elas ficam separadas para você até
+            a data que aparece na confirmação, e o pagamento é na retirada.
+          </p>
           {evento.descricao && (
             <p className="mt-2 text-sm text-neutral-400">{evento.descricao}</p>
           )}
           <div className="mt-4 flex flex-wrap items-center justify-center gap-x-4 gap-y-1 text-sm text-neutral-400">
             <span className="flex items-center gap-1.5">
               <CalendarDays className="size-4" />
-              {evento.dataInicio.toLocaleDateString("pt-BR")}
+              {formatarData(evento.dataInicio)}
               {evento.dataFim &&
-                ` – ${evento.dataFim.toLocaleDateString("pt-BR")}`}
+                ` – ${formatarData(evento.dataFim)}`}
             </span>
             {evento.local && (
               <span className="flex items-center gap-1.5">
@@ -86,48 +104,33 @@ export default async function ReservaPublicaPage({
           </div>
         </div>
 
-        {encerrado ? (
-          <Aviso
-            titulo="Reservas encerradas"
-            texto="Este evento já foi encerrado."
-          />
-        ) : expirado ? (
-          <Aviso
-            titulo="Link expirado"
-            texto={`O prazo para reservas terminou em ${evento.prazoReserva?.toLocaleString("pt-BR", { dateStyle: "short", timeStyle: "short" })}.`}
-          />
-        ) : evento.produtos.length === 0 ? (
-          <Aviso
+        {!situacao.aberta ? (
+          <AvisoPublico {...situacao} />
+        ) : produtos.length === 0 ? (
+          <AvisoPublico
             titulo="Reservas ainda não liberadas"
             texto="As peças deste evento ainda não foram disponibilizadas para reserva. Tente novamente em breve."
           />
         ) : disponiveis.length === 0 ? (
-          <Aviso
+          <AvisoPublico
             titulo="Peças esgotadas"
             texto="Todas as peças deste evento já foram reservadas."
           />
         ) : (
           <ReservaForm
             eventoId={evento.id}
+            maximoDePecas={evento.reservaMaxPecas}
             produtos={disponiveis}
-            setores={setores.map((s) => ({ id: s.id, nome: s.nome }))}
-            congregacoes={congregacoes.map((c) => ({
-              id: c.id,
-              nome: c.nome,
-              setorId: c.setorId,
-            }))}
+            setores={setores}
+            congregacoes={congregacoes}
           />
         )}
 
-        {evento.prazoReserva && !expirado && !encerrado && (
-          <p className="mt-6 flex items-center justify-center gap-1.5 text-center text-xs text-neutral-500">
+        {evento.prazoReserva && situacao.aberta && (
+          <p className="mt-6 flex items-center justify-center gap-1.5 text-center text-xs text-neutral-400">
             <Clock className="size-3.5" />
-            Reservas até{" "}
-            {evento.prazoReserva.toLocaleString("pt-BR", {
-              dateStyle: "short",
-              timeStyle: "short",
-            })}
-            . O pagamento é feito na retirada.
+            Reservas até {formatarDataHora(evento.prazoReserva)} (horário de
+            Brasília)
           </p>
         )}
       </div>

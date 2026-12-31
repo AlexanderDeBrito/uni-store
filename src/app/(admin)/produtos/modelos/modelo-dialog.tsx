@@ -1,10 +1,8 @@
 "use client"
 
-import { useActionState, useEffect, useState } from "react"
-import { toast } from "sonner"
-import { Loader2 } from "lucide-react"
+import { useState } from "react"
 import { UploadArquivo } from "@/components/upload-arquivo"
-import { Button } from "@/components/ui/button"
+import { FormularioDialogo } from "@/components/formulario-dialogo"
 import {
   Dialog,
   DialogContent,
@@ -17,7 +15,6 @@ import { Input } from "@/components/ui/input"
 import { Label } from "@/components/ui/label"
 import { Switch } from "@/components/ui/switch"
 import { Textarea } from "@/components/ui/textarea"
-import { estadoInicial } from "@/server/action-state"
 import { salvarModelo } from "@/server/modelos"
 
 type Modelo = {
@@ -38,14 +35,6 @@ export function ModeloDialog({
   uploadDisponivel: boolean
 }) {
   const [open, setOpen] = useState(false)
-  const [state, action, pending] = useActionState(salvarModelo, estadoInicial)
-
-  useEffect(() => {
-    if (state.ok && state.message) {
-      toast.success(state.message)
-      setOpen(false)
-    }
-  }, [state])
 
   return (
     <Dialog open={open} onOpenChange={setOpen}>
@@ -58,7 +47,10 @@ export function ModeloDialog({
             selecione sempre.
           </DialogDescription>
         </DialogHeader>
-        <form action={action} className="space-y-4">
+        <FormularioDialogo
+          acao={salvarModelo}
+          aoFechar={() => setOpen(false)}
+        >
           {modelo && <input type="hidden" name="id" value={modelo.id} />}
           <div className="space-y-2">
             <Label htmlFor="mod-nome">Nome do modelo *</Label>
@@ -96,25 +88,7 @@ export function ModeloDialog({
             />
             <Label htmlFor="mod-ativo">Ativo</Label>
           </div>
-          {!state.ok && state.message && (
-            <p className="text-sm font-medium text-destructive">
-              {state.message}
-            </p>
-          )}
-          <div className="flex justify-end gap-2">
-            <Button
-              type="button"
-              variant="outline"
-              onClick={() => setOpen(false)}
-            >
-              Cancelar
-            </Button>
-            <Button type="submit" disabled={pending}>
-              {pending && <Loader2 className="animate-spin" />}
-              Salvar
-            </Button>
-          </div>
-        </form>
+        </FormularioDialogo>
       </DialogContent>
     </Dialog>
   )

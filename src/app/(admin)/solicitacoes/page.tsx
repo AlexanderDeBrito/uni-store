@@ -1,25 +1,32 @@
 import { ClipboardList, Factory, Package, Users } from "lucide-react"
-import type { Prisma, StatusSolicitacao } from "@prisma/client"
-import { db } from "@/lib/db"
-import { requireAuth } from "@/lib/auth"
-import { descreverVariacao } from "@/lib/produto"
-import { consolidarParaProducao } from "@/lib/producao"
-import { liberarSolicitacoesVencidas } from "@/server/solicitacoes"
-import { formatarBRL } from "@/lib/money"
+import { exigir } from "@/lib/auth"
+import {
+  consolidadoEmTexto,
+  consultarConsolidado,
+  previaDoPedido,
+} from "@/lib/consolidado-solicitacoes"
+import { O_QUE_E } from "@/lib/constantes"
+import { pode } from "@/lib/permissoes"
+import {
+  consultarSolicitacoes,
+  opcoesDeFiltro,
+  type FiltrosDeSolicitacao,
+} from "@/lib/solicitacoes-consulta"
 import { Button } from "@/components/ui/button"
+import {
+  EstadoVazio,
+  IrPara,
+  NadaNoFiltro,
+} from "@/components/layout/estado-vazio"
 import { PageHeader } from "@/components/layout/page-header"
-import { FiltrosSolicitacoes } from "./filtro-evento"
+import { PaginacaoVendas } from "../vendas/paginacao-vendas"
+import { CopiarTabela } from "./copiar-tabela"
+import { FiltrosSolicitacoes } from "./filtros-solicitacoes"
 import { GerarPedidoDialog } from "./gerar-pedido-dialog"
 import { ListaSolicitacoes } from "./lista-solicitacoes"
+import { TabelaConsolidada } from "./tabela-consolidada"
 
 export const metadata = { title: "Solicitações — UNI STORE" }
-
-const STATUS_VALIDOS: StatusSolicitacao[] = [
-  "ABERTA",
-  "EM_PRODUCAO",
-  "ATENDIDA",
-  "CANCELADA",
-]
 
 function Indicador({
   icone: Icone,
@@ -28,7 +35,7 @@ function Indicador({
 }: {
   icone: typeof Users
   rotulo: string
-  valor: string
+  valor: number
 }) {
   return (
     <div className="card-surface flex items-center gap-3 p-4">
@@ -37,7 +44,9 @@ function Indicador({
       </span>
       <div className="min-w-0">
         <p className="eyebrow">{rotulo}</p>
-        <p className="text-lg font-bold text-texto-forte">{valor}</p>
+        <p className="text-lg font-bold text-texto-forte tabular-nums">
+          {valor.toLocaleString("pt-BR")}
+        </p>
       </div>
     </div>
   )
@@ -46,194 +55,151 @@ function Indicador({
 export default async function SolicitacoesPage({
   searchParams,
 }: {
-  searchParams: Promise<{ evento?: string; status?: string }>
+  searchParams: Promise<FiltrosDeSolicitacao>
 }) {
-  await requireAuth()
+  const { papel } = await exigir("solicitacoes.ver")
+  const podeGerenciar = pode(papel, "solicitacoes.gerenciar")
+  const filtros = await searchParams
 
-  // Solicitações de eventos que já passaram devolvem as peças ao estoque.
-  await liberarSolicitacoesVencidas()
+  const [{ linhas, quantidade, pagina, paginas, resumo }, opcoes] =
+    await Promise.all([consultarSolicitacoes(papel, filtros), opcoesDeFiltro()])
 
-  const { evento: eventoId, status } = await searchParams
-  const statusFiltro =
-    status && STATUS_VALIDOS.includes(status as StatusSolicitacao)
-      ? (status as StatusSolicitacao)
-      : undefined
+  // O consolidado é de uma campanha só: misturar geraria um lote errado.
+  const campanha = opcoes.eventos.find((e) => e.id === filtros.evento)
+  const setor = opcoes.setores.find((s) => s.id === filtros.setor)
+  const congregacao = opcoes.congregacoes.find((c) => c.id === filtros.congregacao)
+  const parcial = Boolean(setor || congregacao)
+  const [consolidado, previa] = campanha
+    ? await Promise.all([
+        consultarConsolidado({
+          eventoId: campanha.id,
+          setorId: setor?.id,
+          congregacaoId: congregacao?.id,
+        }),
+        podeGerenciar && !parcial ? previaDoPedido(campanha.id) : null,
+      ])
+    : [null, null]
 
-  const where: Prisma.SolicitacaoWhereInput = {
-    ...(eventoId ? { eventoId } : {}),
-    ...(statusFiltro ? { status: statusFiltro } : {}),
-  }
-
-  const [eventos, solicitacoes] = await Promise.all([
-    db.evento.findMany({
-      orderBy: { dataInicio: "desc" },
-      select: { id: true, nome: true },
-    }),
-    db.solicitacao.findMany({
-      where,
-      orderBy: { criadoEm: "desc" },
-      include: {
-        evento: { select: { nome: true } },
-        congregacao: { select: { nome: true, setor: { select: { nome: true } } } },
-        itens: {
-          include: { variacao: { include: { produto: true } } },
-          orderBy: { pessoaNome: "asc" },
-        },
-      },
-    }),
-  ])
-
-  // Consolidado de produção: quanto fabricar de cada peça. Canceladas ficam fora.
-  const porPeca = new Map<string, { label: string; quantidade: number; valor: number }>()
-  let totalPessoas = 0
-  for (const s of solicitacoes) {
-    if (s.status === "CANCELADA") continue
-    // Uma pessoa que pede duas peças ocupa duas linhas, mas é uma pessoa só.
-    totalPessoas += new Set(
-      s.itens.map((i) => i.pessoaNome.trim().toLowerCase())
-    ).size
-    for (const i of s.itens) {
-      const label = `${i.variacao.produto.nome} ${descreverVariacao(i.variacao)}`
-      const atual = porPeca.get(i.variacaoId) ?? { label, quantidade: 0, valor: 0 }
-      atual.quantidade += i.quantidade
-      atual.valor += i.quantidade * i.variacao.produto.precoVenda
-      porPeca.set(i.variacaoId, atual)
-    }
-  }
-  const consolidado = [...porPeca.values()].sort((a, b) =>
-    a.label.localeCompare(b.label, "pt-BR")
+  const filtrou = Object.entries(filtros).some(
+    ([chave, valor]) => chave !== "pagina" && valor
   )
-  const totalPecas = consolidado.reduce((acc, c) => acc + c.quantidade, 0)
-  const totalValor = consolidado.reduce((acc, c) => acc + c.valor, 0)
-
-  // Prévia do pedido de produção. Só faz sentido com um evento escolhido: o
-  // pedido tem um evento só, e misturar conferências geraria um lote errado.
-  const eventoSelecionado = eventoId
-    ? eventos.find((e) => e.id === eventoId)
-    : undefined
-  const abertas = eventoSelecionado
-    ? solicitacoes.filter((s) => s.status === "ABERTA")
-    : []
-  const previa = abertas.length > 0 ? consolidarParaProducao(abertas) : null
 
   return (
     <div className="mx-auto max-w-7xl">
       <PageHeader
         eyebrow="Eventos"
         titulo="Solicitações das congregações"
-        subtitulo="O que cada líder pediu, pessoa por pessoa, para dimensionar a produção"
+        subtitulo={O_QUE_E.pedido}
       />
 
-      <div className="mb-4">
-        <FiltrosSolicitacoes
-          eventos={eventos}
-          eventoSelecionado={eventoId ?? ""}
-          statusSelecionado={status ?? ""}
-        />
-      </div>
+      <FiltrosSolicitacoes {...opcoes} />
+      <p role="status" className="mb-4 text-sm text-texto-fraco">
+        {quantidade.toLocaleString("pt-BR")}{" "}
+        {quantidade === 1 ? "solicitação" : "solicitações"}
+        {filtrou && " no filtro atual"}
+      </p>
 
       <div className="mb-6 grid gap-3 sm:grid-cols-3">
         <Indicador
           icone={ClipboardList}
-          rotulo="Solicitações"
-          valor={String(solicitacoes.filter((s) => s.status !== "CANCELADA").length)}
+          rotulo="Pedidos não cancelados"
+          valor={resumo.pedidos}
         />
-        <Indicador icone={Users} rotulo="Pessoas" valor={String(totalPessoas)} />
+        <Indicador icone={Users} rotulo="Pessoas" valor={resumo.pessoas} />
         <Indicador
           icone={Package}
           rotulo="Peças a produzir"
-          valor={String(totalPecas)}
+          valor={resumo.aProduzir}
         />
       </div>
 
-      {consolidado.length > 0 && (
-        <div className="card-surface mb-6 overflow-hidden">
-          <div className="flex flex-wrap items-center justify-between gap-3 border-b border-linha-suave px-6 py-4">
-            <div>
-              <p className="eyebrow mb-0.5">Consolidado</p>
+      {!consolidado && quantidade > 0 && (
+        <p className="card-surface mb-6 px-6 py-4 text-sm text-texto-medio">
+          Escolha uma campanha no filtro para ver quanto produzir por modelo, cor
+          e tamanho.
+        </p>
+      )}
+      {campanha && consolidado && consolidado.modelos.length > 0 && (
+        <section className="card-surface mb-6 overflow-hidden">
+          <div className="flex flex-wrap items-start justify-between gap-3 border-b border-linha-suave px-6 py-4">
+            <div className="max-w-xl min-w-0">
               <h2 className="text-base font-semibold text-texto-forte">
-                Quanto produzir de cada peça
+                Quanto produzir: {campanha.nome}
               </h2>
+              <p className="mt-0.5 text-sm text-texto-fraco">
+                {congregacao
+                  ? `Só ${congregacao.nome}. `
+                  : setor
+                    ? `Só o setor ${setor.nome}. `
+                    : ""}
+                “A produzir” são os pedidos aprovados que ainda não foram para a
+                fábrica. Busca, status, período e quem enviou não mudam esta
+                tabela.
+              </p>
             </div>
-            {previa && eventoSelecionado && previa.itens.length > 0 && (
-              <GerarPedidoDialog
-                eventoId={eventoSelecionado.id}
-                eventoNome={eventoSelecionado.nome}
-                itens={previa.itens.map((i) => ({
-                  rotulo: i.rotulo,
-                  quantidadePedida: i.quantidadePedida,
-                }))}
-                naoProduziveis={previa.naoProduziveis}
-                totalPecas={previa.totalPecas}
-                precoVendaSugerido={previa.precoVendaSugerido}
-                trigger={
-                  <Button className="rounded-xl">
-                    <Factory className="size-4" /> Gerar pedido de produção
-                  </Button>
-                }
-              />
+            <div className="flex flex-wrap gap-2">
+              <CopiarTabela texto={consolidadoEmTexto(consolidado)} />
+              {previa && previa.itens.length > 0 && (
+                <GerarPedidoDialog
+                  eventoId={campanha.id}
+                  eventoNome={campanha.nome}
+                  itens={previa.itens.map((i) => ({
+                    rotulo: i.rotulo,
+                    quantidadePedida: i.quantidadePedida,
+                  }))}
+                  naoProduziveis={previa.naoProduziveis}
+                  totalPecas={previa.totalPecas}
+                  precoVendaSugerido={previa.precoVendaSugerido}
+                  trigger={
+                    <Button className="rounded-xl">
+                      <Factory className="size-4" /> Gerar pedido de produção
+                    </Button>
+                  }
+                />
+              )}
+            </div>
+            {podeGerenciar && parcial && consolidado.total.aProduzir > 0 && (
+              <p className="w-full text-sm text-texto-fraco">
+                O pedido de produção leva a campanha inteira. Tire os filtros de
+                setor e congregação para gerar.
+              </p>
             )}
+            {podeGerenciar &&
+              consolidado.total.aProduzir === 0 &&
+              consolidado.total.recebido > 0 && (
+                <p className="w-full text-sm text-texto-fraco">
+                  Aprove os pedidos recebidos para gerar o pedido de produção.
+                </p>
+              )}
           </div>
-          <div className="divide-y divide-linha-suave">
-            {consolidado.map((c) => (
-              <div
-                key={c.label}
-                className="flex items-center justify-between gap-3 px-6 py-3"
-              >
-                <span className="min-w-0 truncate text-sm text-texto-medio">
-                  {c.label}
-                </span>
-                <span className="shrink-0 text-sm tabular-nums">
-                  <strong className="text-texto-forte">{c.quantidade}</strong>
-                  <span className="ml-4 text-texto-tenue">
-                    {formatarBRL(c.valor)}
-                  </span>
-                </span>
-              </div>
-            ))}
-            <div className="flex items-center justify-between gap-3 bg-superficie-2/70 px-6 py-3 text-sm font-semibold">
-              <span>Total</span>
-              <span className="tabular-nums">
-                {totalPecas}
-                <span className="ml-4">{formatarBRL(totalValor)}</span>
-              </span>
-            </div>
-          </div>
-        </div>
+          <TabelaConsolidada {...consolidado} />
+        </section>
       )}
 
-      <ListaSolicitacoes
-        solicitacoes={solicitacoes.map((s) => ({
-          id: s.id,
-          codigo: s.codigo,
-          status: s.status,
-          evento: s.evento.nome,
-          congregacao: s.congregacao.nome,
-          setor: s.congregacao.setor.nome,
-          liderNome: s.liderNome,
-          liderTelefone: s.liderTelefone,
-          observacoes: s.observacoes,
-          criadoEm: s.criadoEm.toLocaleString("pt-BR", {
-            dateStyle: "short",
-            timeStyle: "short",
-          }),
-          totalPecas: s.itens.reduce((acc, i) => acc + i.quantidade, 0),
-          totalPessoas: new Set(
-            s.itens.map((i) => i.pessoaNome.trim().toLowerCase())
-          ).size,
-          valor: s.itens.reduce(
-            (acc, i) => acc + i.quantidade * i.variacao.produto.precoVenda,
-            0
-          ),
-          pessoas: s.itens.map((i) => ({
-            id: i.id,
-            nome: i.pessoaNome,
-            peca: `${i.variacao.produto.nome} ${descreverVariacao(i.variacao)}`,
-            quantidade: i.quantidade,
-            precoUnitario: i.variacao.produto.precoVenda,
-          })),
-        }))}
-      />
+      {linhas.length > 0 ? (
+        <ListaSolicitacoes
+          solicitacoes={linhas}
+          podeGerenciar={podeGerenciar}
+          podeEntregar={pode(papel, "solicitacoes.entregar")}
+        />
+      ) : filtrou ? (
+        <NadaNoFiltro
+          icone={ClipboardList}
+          titulo="Nenhuma solicitação neste filtro"
+        />
+      ) : (
+        <EstadoVazio
+          icone={ClipboardList}
+          titulo="Nenhuma solicitação ainda"
+          texto="Os pedidos chegam pelo link do líder, publicado em Eventos."
+          acao={
+            pode(papel, "eventos.gerenciar") && (
+              <IrPara href="/eventos">Configurar links</IrPara>
+            )
+          }
+        />
+      )}
+      {paginas > 1 && <PaginacaoVendas pagina={pagina} paginas={paginas} />}
     </div>
   )
 }

@@ -1,8 +1,9 @@
 import { FileText, Plus } from "lucide-react"
 import { db } from "@/lib/db"
-import { requireAuth } from "@/lib/auth"
+import { exigir } from "@/lib/auth"
 import { storageConfigurado } from "@/lib/storage"
 import { Button } from "@/components/ui/button"
+import { EstadoVazio } from "@/components/layout/estado-vazio"
 import { PageHeader } from "@/components/layout/page-header"
 import { ProdutosTabs } from "../tabs"
 import { ModeloDialog } from "./modelo-dialog"
@@ -11,7 +12,7 @@ import { ExcluirModeloButton } from "./excluir-modelo"
 export const metadata = { title: "Modelos — UNI STORE" }
 
 export default async function ModelosPage() {
-  await requireAuth()
+  await exigir("produtos.gerenciar")
 
   const modelos = await db.modelo.findMany({
     include: { _count: { select: { produtos: true } } },
@@ -40,20 +41,21 @@ export default async function ModelosPage() {
       <ProdutosTabs />
 
       {modelos.length === 0 ? (
-        <div className="card-surface flex flex-col items-center gap-3 py-16 text-center">
-          <FileText className="size-10 text-neutral-300" />
-          <p className="text-sm text-texto-fraco">
-            Nenhum modelo cadastrado ainda.
-          </p>
-          <ModeloDialog
-            uploadDisponivel={uploadDisponivel}
-            trigger={
-              <Button variant="outline" className="rounded-xl">
-                <Plus className="size-4" /> Cadastrar o primeiro modelo
-              </Button>
-            }
-          />
-        </div>
+        <EstadoVazio
+          icone={FileText}
+          titulo="Nenhum modelo cadastrado"
+          texto="O modelo guarda o nome e a arte que produtos e pedidos reutilizam."
+          acao={
+            <ModeloDialog
+              uploadDisponivel={uploadDisponivel}
+              trigger={
+                <Button variant="outline" className="rounded-xl">
+                  Cadastrar modelo
+                </Button>
+              }
+            />
+          }
+        />
       ) : (
         <div className="grid grid-cols-1 gap-5 sm:grid-cols-2 lg:grid-cols-3">
           {modelos.map((m) => {
@@ -81,7 +83,7 @@ export default async function ModelosPage() {
                       </span>
                     </a>
                   ) : (
-                    <div className="flex flex-col items-center gap-2 text-neutral-300">
+                    <div className="flex flex-col items-center gap-2 text-texto-tenue">
                       <FileText className="size-10" />
                       <span className="text-xs">Sem arte</span>
                     </div>

@@ -1,3 +1,5 @@
+import { createHmac, timingSafeEqual } from "node:crypto"
+import path from "node:path"
 import { createClient } from "@supabase/supabase-js"
 
 const BUCKET = "uni-store"
@@ -24,11 +26,56 @@ function chaveValida(chave: string | undefined): boolean {
   return true
 }
 
-/** O upload só funciona com a service role key configurada (nunca exposta ao browser). */
-export function storageConfigurado(): boolean {
+/**
+ * Armazenamento local (VPS): com STORAGE_DIR definido, os arquivos ficam no
+ * disco do servidor e são servidos por /api/arquivos/... — sem Supabase.
+ */
+export const PREFIXO_LOCAL = "/api/arquivos/"
+
+export function storageLocal(): string | null {
+  const dir = process.env.STORAGE_DIR?.trim()
+  return dir ? path.resolve(dir) : null
+}
+
+function supabaseConfigurado(): boolean {
   return Boolean(
     process.env.SUPABASE_URL && chaveValida(process.env.SUPABASE_SERVICE_ROLE_KEY)
   )
+}
+
+/** O upload funciona com disco local (STORAGE_DIR) ou com a service role key do Supabase. */
+export function storageConfigurado(): boolean {
+  return Boolean(storageLocal()) || supabaseConfigurado()
+}
+
+/** Caminho relativo seguro: pastas e nomes só com [a-zA-Z0-9._-], sem "..". */
+export function caminhoValido(caminho: string): boolean {
+  const partes = caminho.split("/")
+  return (
+    partes.length >= 2 &&
+    partes.every((p) => /^[a-zA-Z0-9._-]+$/.test(p) && p !== "." && p !== "..")
+  )
+}
+
+function assinatura(caminho: string, tipo: string, expira: number): string {
+  const segredo = process.env.AUTH_SECRET
+  if (!segredo) throw new Error("AUTH_SECRET não configurado.")
+  return createHmac("sha256", segredo)
+    .update(`${caminho}|${tipo}|${expira}`)
+    .digest("hex")
+}
+
+/** Confere o token que autoriza um PUT em /api/arquivos/... */
+export function tokenValido(
+  caminho: string,
+  tipo: string,
+  expira: number,
+  token: string
+): boolean {
+  if (!Number.isFinite(expira) || expira < Date.now()) return false
+  const esperado = Buffer.from(assinatura(caminho, tipo, expira))
+  const recebido = Buffer.from(token)
+  return esperado.length === recebido.length && timingSafeEqual(esperado, recebido)
 }
 
 function client() {
@@ -66,6 +113,24 @@ export async function criarUploadAssinado(
   if (!TIPOS_ACEITOS.includes(tipo)) {
     throw new Error("Formato inválido. Use PNG, JPEG, WEBP ou PDF.")
   }
+  if (!/^[a-z0-9-]+$/.test(pasta)) {
+    throw new Error("Pasta de upload inválida.")
+  }
+
+  if (storageLocal()) {
+    const caminho = `${pasta}/${Date.now()}-${nomeSeguro(nomeArquivo)}`
+    const expira = Date.now() + 10 * 60 * 1000 // 10 minutos
+    const params = new URLSearchParams({
+      tipo,
+      expira: String(expira),
+      token: assinatura(caminho, tipo, expira),
+    })
+    return {
+      signedUrl: `${PREFIXO_LOCAL}${caminho}?${params}`,
+      publicUrl: `${PREFIXO_LOCAL}${caminho}`,
+    }
+  }
+
   if (!process.env.SUPABASE_URL) {
     throw new Error("Upload indisponível: falta configurar SUPABASE_URL.")
   }
@@ -99,6 +164,9 @@ export async function criarUploadAssinado(
 
 /** Garante que a URL gravada no banco veio mesmo do nosso bucket. */
 export function urlDoBucket(url: string): boolean {
+  if (storageLocal() && url.startsWith(PREFIXO_LOCAL)) {
+    return caminhoValido(url.slice(PREFIXO_LOCAL.length))
+  }
   const base = process.env.SUPABASE_URL
   if (!base) return false
   return url.startsWith(`${base}/storage/v1/object/public/${BUCKET}/`)

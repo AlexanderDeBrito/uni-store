@@ -1,16 +1,16 @@
 "use server"
 
 import { revalidatePath } from "next/cache"
-import { z } from "zod"
+import { z } from "@/lib/zod"
 import { Prisma } from "@prisma/client"
 import { db } from "@/lib/db"
-import { requireAuth } from "@/lib/auth"
-import { parseDataLocal } from "@/lib/data"
+import { exigirNaAction } from "@/lib/auth"
+import { deCampoDataHora, parseDataLocal } from "@/lib/data"
 import type { ActionState } from "./action-state"
 
 /**
  * Dados descritivos do evento. Datas e status NÃO entram aqui: eles são
- * editados em "Configurar link", junto do prazo de reserva.
+ * editados em "Configurar links", junto do prazo de reserva.
  */
 const eventoSchema = z.object({
   id: z.string().optional(),
@@ -34,13 +34,14 @@ function gerarSlug(nome: string): string {
  *
  * Na criação a data de início é pedida porque a coluna é NOT NULL — um evento
  * não existe sem ela. Na edição só mudam nome/descrição/local e as peças do
- * link; data e status ficam em "Configurar link".
+ * link; data e status ficam em "Configurar links".
  */
 export async function salvarEvento(
   _prev: ActionState,
   formData: FormData
 ): Promise<ActionState> {
-  await requireAuth()
+  const acesso = await exigirNaAction("eventos.gerenciar")
+  if (!acesso.ok) return acesso
 
   const id = (formData.get("id") as string) || undefined
   const parsed = eventoSchema.safeParse({
@@ -99,58 +100,114 @@ export async function salvarEvento(
   }
 
   revalidatePath("/eventos")
-  return { ok: true, message: id ? "Evento atualizado." : "Evento criado." }
+  return {
+    ok: true,
+    message: id
+      ? "Evento atualizado."
+      : "Evento criado como Planejado, com os dois links fechados. Publique em “Configurar links”.",
+  }
 }
+
+/** Vazio = sem data; preenchido errado é recusado, nunca vira "sem prazo". */
+const dataHoraOpcional = (mensagem: string) =>
+  z.string().transform((valor, ctx) => {
+    if (valor === "") return null
+    const data = deCampoDataHora(valor)
+    if (!data) ctx.addIssue({ code: "custom", message: mensagem })
+    return data
+  })
+
+const inteiroOpcional = (rotulo: string, maximo: number) =>
+  z
+    .number({ message: `${rotulo} inválido` })
+    .int(`${rotulo} inválido`)
+    .min(1, `${rotulo} deve ser maior que zero`)
+    .max(maximo, `${rotulo} alto demais`)
+    .nullable()
 
 const linkSchema = z.object({
   eventoId: z.string().min(1),
-  prazoReserva: z.string().optional(), // datetime-local: "2026-08-20T18:00"
+  pedidoPublicado: z.boolean(),
+  pedidoAbreEm: dataHoraOpcional("Data de abertura dos pedidos inválida"),
+  pedidoFechaEm: dataHoraOpcional("Data de fechamento dos pedidos inválida"),
+  pedidoMaxPecas: inteiroOpcional("Limite de peças por pedido", 1_000_000),
+  reservaPublicada: z.boolean(),
+  prazoReserva: dataHoraOpcional("Prazo para reservas inválido"),
+  reservaMaxPecas: inteiroOpcional("Limite de peças por telefone", 1_000_000),
+  reservaExpiraHoras: inteiroOpcional("Prazo de retirada em horas", 24 * 365),
   dataInicio: z.date({ message: "Informe a data de início" }),
   dataFim: z.string().optional(),
   status: z.enum(["PLANEJADO", "ATIVO", "ENCERRADO"]),
 })
 
 /**
- * Agenda e disponibilidade do evento: quando ele acontece, se está aberto e
- * até quando o link aceita reservas. As peças do link são escolhidas na aba
+ * Agenda e disponibilidade do evento: quando ele acontece, o status, e a
+ * publicação, a janela e os limites de cada link. As peças são escolhidas na aba
  * "Peças" da edição do evento.
  */
 export async function configurarLinkReserva(
   _prev: ActionState,
   formData: FormData
 ): Promise<ActionState> {
-  await requireAuth()
+  const acesso = await exigirNaAction("eventos.gerenciar")
+  if (!acesso.ok) return acesso
 
+  const texto = (campo: string) => ((formData.get(campo) as string) ?? "").trim()
+  const numero = (campo: string) =>
+    texto(campo) === "" ? null : Number(texto(campo))
   const parsed = linkSchema.safeParse({
     eventoId: formData.get("eventoId"),
-    prazoReserva: (formData.get("prazoReserva") as string) || undefined,
-    dataInicio: parseDataLocal((formData.get("dataInicio") as string) ?? ""),
+    reservaPublicada: formData.get("reservaPublicada") === "on",
+    prazoReserva: texto("prazoReserva"),
+    reservaMaxPecas: numero("reservaMaxPecas"),
+    reservaExpiraHoras: numero("reservaExpiraHoras"),
+    dataInicio: parseDataLocal(texto("dataInicio")),
     dataFim: (formData.get("dataFim") as string) || undefined,
     status: formData.get("status"),
+    pedidoPublicado: formData.get("pedidoPublicado") === "on",
+    pedidoAbreEm: texto("pedidoAbreEm"),
+    pedidoFechaEm: texto("pedidoFechaEm"),
+    pedidoMaxPecas: numero("pedidoMaxPecas"),
   })
   if (!parsed.success) {
     return { ok: false, message: parsed.error.issues[0].message }
   }
-  const { eventoId, prazoReserva, dataInicio, dataFim, status } = parsed.data
+  const { eventoId, dataFim, ...dados } = parsed.data
+  if (
+    dados.pedidoAbreEm &&
+    dados.pedidoFechaEm &&
+    dados.pedidoFechaEm <= dados.pedidoAbreEm
+  ) {
+    return {
+      ok: false,
+      message: "O fechamento dos pedidos precisa ser depois da abertura.",
+    }
+  }
+
+  const fim = parseDataLocal(dataFim ?? "")
+  if (fim && fim < dados.dataInicio) {
+    return {
+      ok: false,
+      message: "A data de término não pode ser antes da de início.",
+    }
+  }
 
   await db.evento.update({
     where: { id: eventoId },
-    data: {
-      dataInicio,
-      dataFim: parseDataLocal(dataFim ?? ""),
-      // datetime-local não traz fuso: interpretar como horário local.
-      prazoReserva: prazoReserva ? new Date(prazoReserva) : null,
-      status,
-    },
+    data: { ...dados, dataFim: fim },
   })
 
   revalidatePath("/eventos")
-  return { ok: true, message: "Configuração do link salva." }
+  return { ok: true, message: "Configuração dos links salva." }
 }
 
-/** Duplica um evento (estrutura, sem vendas/reservas), como pede o PRD. */
+/**
+ * Duplica um evento (estrutura, sem vendas/reservas), como pede o PRD. Os dois
+ * links da cópia nascem fechados, como os de todo evento novo.
+ */
 export async function duplicarEvento(id: string): Promise<ActionState> {
-  await requireAuth()
+  const acesso = await exigirNaAction("eventos.gerenciar")
+  if (!acesso.ok) return acesso
 
   const origem = await db.evento.findUnique({ where: { id } })
   if (!origem) return { ok: false, message: "Evento não encontrado." }
@@ -171,6 +228,8 @@ export async function duplicarEvento(id: string): Promise<ActionState> {
       dataInicio: origem.dataInicio,
       dataFim: origem.dataFim,
       prazoReserva: origem.prazoReserva,
+      reservaMaxPecas: origem.reservaMaxPecas,
+      reservaExpiraHoras: origem.reservaExpiraHoras,
       status: "PLANEJADO",
     },
   })

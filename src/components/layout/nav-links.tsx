@@ -10,74 +10,66 @@ import {
   LayoutDashboard,
   ListChecks,
   Package,
+  Settings,
   ShoppingCart,
   Ticket,
   Users,
+  type LucideIcon,
 } from "lucide-react"
+import { hrefAtivo, type GrupoNav, type IconeNav } from "@/lib/navegacao"
 import { cn } from "@/lib/utils"
 
-const grupos = [
-  {
-    titulo: null,
-    itens: [
-      { href: "/dashboard", label: "Dashboard", icon: LayoutDashboard },
-      { href: "/vendas", label: "Vendas", icon: ShoppingCart },
-    ],
-  },
-  {
-    titulo: "Catálogo",
-    itens: [
-      { href: "/produtos", label: "Produtos", icon: Package },
-      { href: "/estoque", label: "Estoque", icon: Boxes },
-      { href: "/pedidos", label: "Pedidos de produção", icon: ClipboardList },
-    ],
-  },
-  {
-    titulo: "Eventos",
-    itens: [
-      { href: "/eventos", label: "Eventos", icon: CalendarDays },
-      { href: "/solicitacoes", label: "Solicitações", icon: ListChecks },
-      { href: "/reservas", label: "Reservas", icon: Ticket },
-    ],
-  },
-  {
-    titulo: "Organização",
-    itens: [
-      { href: "/setores", label: "Setores", icon: Building2 },
-      { href: "/congregacoes", label: "Congregações", icon: Users },
-    ],
-  },
-]
+const ICONES: Record<IconeNav, LucideIcon> = {
+  dashboard: LayoutDashboard,
+  vendas: ShoppingCart,
+  produtos: Package,
+  estoque: Boxes,
+  pedidos: ClipboardList,
+  eventos: CalendarDays,
+  solicitacoes: ListChecks,
+  reservas: Ticket,
+  setores: Building2,
+  congregacoes: Users,
+  configuracoes: Settings,
+}
 
 /** Navegação da sidebar/menu — desenhada para fundo escuro (neutral-950). */
 export function NavLinks({
+  grupos,
   onNavigate,
   alertaPedidos = 0,
 }: {
+  /** Já filtrados pelo papel, no servidor (ver montarNavegacao). */
+  grupos: GrupoNav[]
   onNavigate?: () => void
   alertaPedidos?: number
 }) {
-  const pathname = usePathname()
+  const aceso = hrefAtivo(
+    usePathname(),
+    grupos.flatMap((g) => g.itens.map((i) => i.href))
+  )
 
   return (
-    <nav className="space-y-5">
+    <nav aria-label="Principal" className="space-y-5 lg:space-y-4">
       {grupos.map((grupo, i) => (
         <div key={grupo.titulo ?? i} className="space-y-1">
           {grupo.titulo && (
-            <p className="px-3 pb-1 text-[10px] font-semibold uppercase tracking-widest text-neutral-600">
+            <p className="px-3 pb-1 text-[10px] font-semibold uppercase tracking-widest text-neutral-400">
               {grupo.titulo}
             </p>
           )}
-          {grupo.itens.map(({ href, label, icon: Icon }) => {
-            const ativo = pathname === href || pathname.startsWith(href + "/")
+          {grupo.itens.map(({ href, label, icone }) => {
+            const Icon = ICONES[icone]
+            const ativo = href === aceso
             const mostrarAlerta = href === "/pedidos" && alertaPedidos > 0
             return (
               <Link
                 key={href}
                 href={href}
                 onClick={onNavigate}
+                aria-current={ativo ? "page" : undefined}
                 className={cn(
-                  "flex items-center gap-3 rounded-lg px-3 py-2.5 text-sm font-medium transition-colors",
+                  "flex items-center gap-3 rounded-lg px-3 py-2.5 text-sm font-medium lg:py-2 transition-colors",
                   ativo
                     ? "bg-primary text-neutral-950"
                     : "text-neutral-400 hover:bg-white/10 hover:text-white"

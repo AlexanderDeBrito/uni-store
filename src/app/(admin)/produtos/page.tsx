@@ -1,8 +1,15 @@
 import { Package, Plus } from "lucide-react"
 import { db } from "@/lib/db"
-import { requireAuth } from "@/lib/auth"
+import { exigir } from "@/lib/auth"
+import { pode } from "@/lib/permissoes"
 import { storageConfigurado } from "@/lib/storage"
+import { liberarReservasVencidas } from "@/lib/vencimentos"
 import { Button } from "@/components/ui/button"
+import {
+  EstadoVazio,
+  IrPara,
+  NadaNoFiltro,
+} from "@/components/layout/estado-vazio"
 import { PageHeader } from "@/components/layout/page-header"
 import { ProdutosTabs } from "./tabs"
 import { ProdutoDialog } from "./produto-dialog"
@@ -16,9 +23,12 @@ export default async function ProdutosPage({
 }: {
   searchParams: Promise<{ categoria?: string; q?: string }>
 }) {
-  await requireAuth()
+  const { papel } = await exigir("produtos.ver")
+  const podeGerenciar = pode(papel, "produtos.gerenciar")
+  const veCusto = pode(papel, "lucro.ver")
   const { categoria, q } = await searchParams
   const busca = q?.trim()
+  await liberarReservasVencidas()
 
   const categoriaValida =
     categoria === "VESTUARIO" ||
@@ -52,31 +62,56 @@ export default async function ProdutosPage({
         titulo="Produtos"
         subtitulo="Vitrine por produto — cada card reúne as variações e o estoque"
         acao={
-          <ProdutoDialog
-            modelos={modelos}
-            uploadDisponivel={storageConfigurado()}
-            trigger={
-              <Button className="rounded-xl">
-                <Plus className="size-4" /> Novo produto
-              </Button>
-            }
-          />
+          podeGerenciar && (
+            <ProdutoDialog
+              modelos={modelos}
+              uploadDisponivel={storageConfigurado()}
+              trigger={
+                <Button className="rounded-xl">
+                  <Plus className="size-4" /> Novo produto
+                </Button>
+              }
+            />
+          )
         }
       />
 
-      <ProdutosTabs />
+      {podeGerenciar && <ProdutosTabs />}
 
       <FiltrosCatalogo resultados={produtos.length} />
 
       {produtos.length === 0 ? (
-        <div className="card-surface flex flex-col items-center gap-3 py-16 text-center">
-          <Package className="size-10 text-neutral-300" />
-          <p className="text-sm text-texto-fraco">
-            {busca || categoriaValida
-              ? "Nenhum produto encontrado com esses filtros."
-              : "Nenhum produto cadastrado ainda."}
-          </p>
-        </div>
+        busca || categoriaValida ? (
+          <NadaNoFiltro icone={Package} titulo="Nenhum produto neste filtro" />
+        ) : (
+          <EstadoVazio
+            icone={Package}
+            titulo="Nenhum produto cadastrado"
+            texto={
+              !podeGerenciar
+                ? "Um administrador precisa cadastrar os produtos."
+                : modelos.length === 0
+                  ? "Todo produto usa um modelo: cadastre o modelo primeiro."
+                  : "Cadastre o primeiro, com cores, tamanhos e estoque inicial."
+            }
+            acao={
+              podeGerenciar &&
+              (modelos.length === 0 ? (
+                <IrPara href="/produtos/modelos">Cadastrar modelo</IrPara>
+              ) : (
+                <ProdutoDialog
+                  modelos={modelos}
+                  uploadDisponivel={storageConfigurado()}
+                  trigger={
+                    <Button variant="outline" className="rounded-xl">
+                      Cadastrar produto
+                    </Button>
+                  }
+                />
+              ))
+            }
+          />
+        )
       ) : (
         <div className="grid grid-cols-1 gap-5 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4">
           {produtos.map((p) => (
@@ -88,7 +123,7 @@ export default async function ProdutosPage({
                 categoria: p.categoria,
                 descricao: p.descricao,
                 precoVenda: p.precoVenda,
-                custoReferencia: p.custoReferencia,
+                custoReferencia: veCusto ? p.custoReferencia : null,
                 imagemUrl: p.imagemUrl,
                 imagemTipo: p.imagemTipo,
                 imagemNome: p.imagemNome,
@@ -113,6 +148,8 @@ export default async function ProdutosPage({
               }}
               modelos={modelos}
               uploadDisponivel={storageConfigurado()}
+              podeGerenciar={podeGerenciar}
+              veCusto={veCusto}
             />
           ))}
         </div>

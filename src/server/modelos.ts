@@ -1,60 +1,12 @@
 "use server"
 
 import { revalidatePath } from "next/cache"
-import { z } from "zod"
+import { z } from "@/lib/zod"
 import { Prisma } from "@prisma/client"
 import { db } from "@/lib/db"
-import { requireAuth } from "@/lib/auth"
+import { exigirNaAction } from "@/lib/auth"
 import { urlDoBucket } from "@/lib/storage"
 import type { ActionState } from "./action-state"
-
-export type ModeloCriado = {
-  ok: boolean
-  message?: string
-  modelo?: { id: string; nome: string }
-}
-
-/**
- * Cria um modelo rapidamente a partir do cadastro de produto e devolve o id,
- * para o formulário já selecioná-lo. A arte, se houver, já veio enviada ao
- * Storage pelo navegador (só chega a URL).
- */
-export async function criarModeloRapido(dados: {
-  nome: string
-  arquivoUrl?: string
-  arquivoNome?: string
-  arquivoTipo?: string
-}): Promise<ModeloCriado> {
-  await requireAuth()
-
-  const nome = dados.nome.trim()
-  if (!nome) return { ok: false, message: "Informe o nome do modelo." }
-  if (dados.arquivoUrl && !urlDoBucket(dados.arquivoUrl)) {
-    return { ok: false, message: "Arquivo inválido." }
-  }
-
-  try {
-    const modelo = await db.modelo.create({
-      data: {
-        nome,
-        ...(dados.arquivoUrl && {
-          arquivoUrl: dados.arquivoUrl,
-          arquivoNome: dados.arquivoNome ?? null,
-          arquivoTipo: dados.arquivoTipo ?? null,
-        }),
-      },
-      select: { id: true, nome: true },
-    })
-    revalidatePath("/produtos")
-    revalidatePath("/produtos/modelos")
-    return { ok: true, message: "Modelo criado.", modelo }
-  } catch (e) {
-    if (e instanceof Prisma.PrismaClientKnownRequestError && e.code === "P2002") {
-      return { ok: false, message: `Já existe um modelo chamado "${nome}".` }
-    }
-    return { ok: false, message: (e as Error).message }
-  }
-}
 
 const modeloSchema = z.object({
   id: z.string().optional(),
@@ -67,7 +19,8 @@ export async function salvarModelo(
   _prev: ActionState,
   formData: FormData
 ): Promise<ActionState> {
-  await requireAuth()
+  const acesso = await exigirNaAction("produtos.gerenciar")
+  if (!acesso.ok) return acesso
 
   const parsed = modeloSchema.safeParse({
     id: (formData.get("id") as string) || undefined,
@@ -112,11 +65,13 @@ export async function salvarModelo(
 
   revalidatePath("/produtos")
   revalidatePath("/produtos/modelos")
+  revalidatePath("/pedidos")
   return { ok: true, message: id ? "Modelo atualizado." : "Modelo criado." }
 }
 
 export async function excluirModelo(id: string): Promise<ActionState> {
-  await requireAuth()
+  const acesso = await exigirNaAction("produtos.gerenciar")
+  if (!acesso.ok) return acesso
 
   const modelo = await db.modelo.findUnique({
     where: { id },

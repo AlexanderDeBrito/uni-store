@@ -1,88 +1,54 @@
 import Link from "next/link"
-import { Plus } from "lucide-react"
+import { Plus, Receipt } from "lucide-react"
 import { db } from "@/lib/db"
-import { requireAuth } from "@/lib/auth"
+import { exigir } from "@/lib/auth"
 import { formatarBRL } from "@/lib/money"
+import { pode } from "@/lib/permissoes"
+import { consultarVendas, type FiltrosDeVenda } from "@/lib/vendas-consulta"
 import { Button } from "@/components/ui/button"
+import {
+  EstadoVazio,
+  IrPara,
+  NadaNoFiltro,
+} from "@/components/layout/estado-vazio"
 import { PageHeader } from "@/components/layout/page-header"
 import { FiltrosVendas } from "./filtros-vendas"
-import { VendasTabela, type VendaLinha } from "./vendas-tabela"
+import { PaginacaoVendas } from "./paginacao-vendas"
+import { VendasTabela } from "./vendas-tabela"
 
 export const metadata = { title: "Vendas — UNI STORE" }
 
 export default async function VendasPage({
   searchParams,
 }: {
-  searchParams: Promise<{
-    de?: string
-    ate?: string
-    forma?: string
-    q?: string
-  }>
+  searchParams: Promise<FiltrosDeVenda>
 }) {
-  await requireAuth()
-  const { de, ate, forma, q } = await searchParams
+  const { papel } = await exigir("vendas.ver")
+  const filtros = await searchParams
 
-  const dataFim = ate ? new Date(`${ate}T23:59:59.999`) : undefined
-  const dataInicio = de ? new Date(`${de}T00:00:00`) : undefined
-  const busca = q?.trim()
-  const buscaDigitos = busca?.replace(/\D/g, "")
-
-  const vendas = await db.venda.findMany({
-    where: {
-      data: { gte: dataInicio, lte: dataFim },
-      formaPagamento:
-        forma === "CARTAO" || forma === "PIX" || forma === "DINHEIRO"
-          ? forma
-          : undefined,
-      ...(busca && {
-        OR: [
-          { clienteNome: { contains: busca, mode: "insensitive" as const } },
-          ...(buscaDigitos
-            ? [{ cliente: { cpf: { contains: buscaDigitos } } }]
-            : []),
-        ],
-      }),
-    },
-    include: {
-      cliente: true,
-      congregacao: { include: { setor: true } },
-      evento: { select: { nome: true } },
-      itens: { include: { variacao: { include: { produto: true } } } },
-    },
-    orderBy: { data: "desc" },
-    take: 200,
-  })
-
-  const totalPeriodo = vendas.reduce((acc, v) => acc + v.total, 0)
-
-  const linhas: VendaLinha[] = vendas.map((v) => ({
-    id: v.id,
-    data: `${v.data.toLocaleDateString("pt-BR")} ${v.data.toLocaleTimeString("pt-BR", { hour: "2-digit", minute: "2-digit" })}`,
-    clienteNome: v.clienteNome,
-    cpf: v.cliente?.cpf ?? null,
-    congregacao: v.congregacao?.nome ?? null,
-    setor: v.congregacao?.setor.nome ?? null,
-    lider: v.liderNome,
-    evento: v.evento?.nome ?? null,
-    formaPagamento: v.formaPagamento,
-    total: v.total,
-    lucroTotal: v.lucroTotal,
-    observacoes: v.observacoes,
-    itens: v.itens.map((i) => ({
-      descricao: `${i.variacao.produto.nome} ${i.variacao.cor} — ${i.variacao.tamanho}`,
-      quantidade: i.quantidade,
-      precoUnitario: i.precoUnitario,
-      subtotal: i.precoUnitario * i.quantidade,
-    })),
-  }))
+  const [consulta, eventos, setores, produto] = await Promise.all([
+    consultarVendas(papel, filtros),
+    db.evento.findMany({
+      orderBy: { dataInicio: "desc" },
+      select: { id: true, nome: true },
+    }),
+    db.setor.findMany({
+      orderBy: { nome: "asc" },
+      select: { id: true, nome: true },
+    }),
+    db.produto.findFirst({ where: { ativo: true }, select: { id: true } }),
+  ])
+  const { linhas, quantidade, total, pagina, paginas } = consulta
+  const filtrou = Object.entries(filtros).some(
+    ([chave, valor]) => chave !== "pagina" && valor
+  )
 
   return (
     <div className="mx-auto max-w-7xl">
       <PageHeader
         eyebrow="Movimento"
         titulo="Vendas"
-        subtitulo={`${vendas.length} venda${vendas.length === 1 ? "" : "s"} · ${formatarBRL(totalPeriodo)} no filtro atual`}
+        subtitulo={`${quantidade.toLocaleString("pt-BR")} venda${quantidade === 1 ? "" : "s"} · ${formatarBRL(total)} no filtro atual`}
         acao={
           <Button
             className="rounded-xl"
@@ -94,9 +60,40 @@ export default async function VendasPage({
         }
       />
 
-      <FiltrosVendas />
+      <FiltrosVendas eventos={eventos} setores={setores} />
 
-      <VendasTabela vendas={linhas} />
+      {linhas.length > 0 ? (
+        <VendasTabela
+          vendas={linhas}
+          veLucro={consulta.veLucro}
+          veResponsavel={consulta.veResponsavel}
+          podeEditar={pode(papel, "vendas.editar")}
+          podeExcluir={pode(papel, "vendas.excluir")}
+        />
+      ) : filtrou ? (
+        <NadaNoFiltro icone={Receipt} titulo="Nenhuma venda neste filtro" />
+      ) : (
+        <EstadoVazio
+          icone={Receipt}
+          titulo="Nenhuma venda registrada"
+          texto={
+            produto
+              ? "Registre a primeira: o estoque é baixado na confirmação."
+              : "Para vender é preciso ter ao menos um produto cadastrado."
+          }
+          acao={
+            produto ? (
+              <IrPara href="/vendas/nova">Registrar venda</IrPara>
+            ) : (
+              pode(papel, "produtos.gerenciar") && (
+                <IrPara href="/produtos">Cadastrar produto</IrPara>
+              )
+            )
+          }
+        />
+      )}
+
+      {paginas > 1 && <PaginacaoVendas pagina={pagina} paginas={paginas} />}
     </div>
   )
 }

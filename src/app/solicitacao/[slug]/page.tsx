@@ -1,145 +1,191 @@
-import { notFound } from "next/navigation"
-import { CalendarDays, Clock, MapPin } from "lucide-react"
-import { db } from "@/lib/db"
-import { descreverVariacao } from "@/lib/produto"
+import type { Metadata } from "next"
+import { cache } from "react"
+import { Clock } from "lucide-react"
 import { urlDaImagem } from "@/components/imagem-produto"
-import { MarcaCompleta } from "@/components/layout/marca"
-import { SolicitacaoForm } from "./solicitacao-form"
+import {
+  AvisoPublico,
+  MolduraPublica,
+} from "@/components/pedido/moldura-publica"
+import { verPedido } from "@/lib/acompanhamento"
+import { LINK_INDISPONIVEL, situacaoDaCampanha } from "@/lib/campanha"
+import { formatarDataHora } from "@/lib/data"
+import { db } from "@/lib/db"
+import { descreverItem } from "@/lib/estoque-preso"
+import {
+  clienteGoogle,
+  identificacaoDisponivel,
+  lerLider,
+  loginSimuladoAtivo,
+} from "@/lib/lider-identidade"
+import { motivoDaTrava } from "@/lib/pedido-lider"
+import { INCLUIR_NO_RESUMO } from "@/lib/pedido-resumo"
+import { PedidoDoLider } from "./pedido-do-lider"
+import { PreLogin } from "./pre-login"
 
 export const dynamic = "force-dynamic"
 
-export async function generateMetadata({
-  params,
-}: {
-  params: Promise<{ slug: string }>
-}) {
-  const { slug } = await params
-  const evento = await db.evento.findUnique({ where: { slug } })
+const ETIQUETA = "Pedido da congregação"
+const EXPLICACAO =
+  "Aqui o líder encomenda as peças da congregação. É uma encomenda para produzir: nenhuma peça fica separada, e o pagamento é na entrega."
+
+const buscarCampanha = cache((slug: string) =>
+  db.evento.findUnique({
+    where: { slug },
+    select: {
+      id: true,
+      nome: true,
+      status: true,
+      pedidoPublicado: true,
+      pedidoAbreEm: true,
+      pedidoFechaEm: true,
+      pedidoMaxPecas: true,
+    },
+  })
+)
+
+type Props = { params: Promise<{ slug: string }> }
+
+export async function generateMetadata({ params }: Props): Promise<Metadata> {
+  const evento = await buscarCampanha((await params).slug)
   return {
-    title: evento
-      ? `Solicitação da congregação — ${evento.nome}`
-      : "Solicitação — UNI STORE",
+    title: evento?.pedidoPublicado
+      ? `${ETIQUETA} — ${evento.nome}`
+      : "Pedido — UNI STORE",
+    robots: { index: false, follow: false },
   }
 }
 
-function Aviso({ titulo, texto }: { titulo: string; texto: string }) {
+export default async function PedidoDoLiderPage({ params }: Props) {
+  const { slug } = await params
+  const evento = await buscarCampanha(slug)
+  const campanha = situacaoDaCampanha(evento)
+
+  if (!evento?.pedidoPublicado) {
+    return (
+      <MolduraPublica etiqueta={ETIQUETA}>
+        <AvisoPublico {...LINK_INDISPONIVEL} />
+      </MolduraPublica>
+    )
+  }
+  // Sem como saber quem pede, a página fecha: nunca aceita pedido anônimo.
+  if (!identificacaoDisponivel()) {
+    return (
+      <MolduraPublica etiqueta={ETIQUETA} titulo={evento.nome}>
+        <AvisoPublico
+          titulo="Pedidos indisponíveis no momento"
+          texto="Tente novamente mais tarde ou fale com quem enviou o link."
+        />
+      </MolduraPublica>
+    )
+  }
+
+  const lider = await lerLider()
+  if (!lider) {
+    return (
+      <MolduraPublica
+        etiqueta={ETIQUETA}
+        titulo={evento.nome}
+        explicacao={EXPLICACAO}
+      >
+        {campanha.aberta ? (
+          <PreLogin clientId={clienteGoogle()} simulado={loginSimuladoAtivo()} />
+        ) : (
+          <AvisoPublico {...campanha} />
+        )}
+      </MolduraPublica>
+    )
+  }
+
+  // Sempre o pedido desta conta nesta campanha.
+  const pedido = await db.solicitacao.findUnique({
+    where: { eventoId_googleSub: { eventoId: evento.id, googleSub: lider.sub } },
+    include: INCLUIR_NO_RESUMO,
+  })
+  const trava = pedido
+    ? motivoDaTrava(pedido, campanha)
+    : campanha.aberta
+      ? null
+      : campanha.texto
+
+  // Fechado para esta pessoa: as opções do formulário nem vão ao navegador.
+  const [pecas, setores, congregacoes] = trava
+    ? [[], [], []]
+    : await Promise.all([
+        listarPecas(evento.id),
+        db.setor.findMany({
+          where: { ativo: true },
+          orderBy: { nome: "asc" },
+          select: { id: true, nome: true },
+        }),
+        db.congregacao.findMany({
+          where: { ativo: true, setor: { ativo: true } },
+          orderBy: { nome: "asc" },
+          select: { id: true, nome: true, setorId: true },
+        }),
+      ])
+
   return (
-    <div className="rounded-2xl bg-white p-8 text-center">
-      <h2 className="text-lg font-semibold text-neutral-900">{titulo}</h2>
-      <p className="mt-2 text-sm text-neutral-500">{texto}</p>
-    </div>
+    <MolduraPublica
+      etiqueta={ETIQUETA}
+      titulo={evento.nome}
+      explicacao={EXPLICACAO}
+    >
+      <PedidoDoLider
+        // Outra conta começa do zero, sem o que a anterior digitou.
+        key={lider.sub}
+        slug={slug}
+        lider={{ nome: lider.nome, email: lider.email }}
+        pedido={pedido && verPedido(pedido)}
+        conteudo={
+          pedido && !trava
+            ? {
+                congregacaoId: pedido.congregacaoId,
+                liderNome: pedido.liderNome,
+                liderTelefone: pedido.liderTelefone ?? "",
+                formaPagamento: pedido.formaPagamento ?? "",
+                observacoes: pedido.observacoes ?? "",
+                itens: pedido.itens.map((i) => ({
+                  pessoaNome: i.pessoaNome,
+                  variacaoId: i.variacaoId,
+                  quantidade: i.quantidade,
+                })),
+              }
+            : null
+        }
+        versao={pedido?.alteracoesLider ?? null}
+        trava={trava}
+        pecas={pecas}
+        setores={setores}
+        congregacoes={congregacoes}
+        maximoDePecas={evento.pedidoMaxPecas}
+      />
+      {campanha.aberta && evento.pedidoFechaEm && (
+        <p className="mt-6 flex items-center justify-center gap-1.5 text-center text-sm text-neutral-300">
+          <Clock className="size-4" />
+          Pedidos até {formatarDataHora(evento.pedidoFechaEm)} (horário de Brasília)
+        </p>
+      )}
+    </MolduraPublica>
   )
 }
 
-export default async function SolicitacaoPublicaPage({
-  params,
-}: {
-  params: Promise<{ slug: string }>
-}) {
-  const { slug } = await params
-
-  const evento = await db.evento.findUnique({
-    where: { slug },
+/** Peças da campanha. Saldo não aparece: o pedido não depende dele. */
+async function listarPecas(eventoId: string) {
+  const liberadas = await db.eventoProduto.findMany({
+    where: { eventoId, variacao: { produto: { ativo: true } } },
     include: {
-      produtos: {
-        include: {
-          variacao: { include: { produto: { include: { modelo: true } } } },
-        },
-      },
+      variacao: { include: { produto: { include: { modelo: true } } } },
     },
+    orderBy: [
+      { variacao: { produto: { nome: "asc" } } },
+      { variacao: { cor: "asc" } },
+      { variacao: { tamanho: "asc" } },
+    ],
   })
-  if (!evento) notFound()
-
-  const [setores, congregacoes] = await Promise.all([
-    db.setor.findMany({ where: { ativo: true }, orderBy: { nome: "asc" } }),
-    db.congregacao.findMany({
-      where: { ativo: true },
-      orderBy: { nome: "asc" },
-      select: { id: true, nome: true, setorId: true, lider: true },
-    }),
-  ])
-
-  const expirado = evento.prazoReserva !== null && evento.prazoReserva < new Date()
-  const encerrado = evento.status === "ENCERRADO"
-
-  // A solicitação respeita o saldo: não se pede mais do que existe. Disponível
-  // é estoqueAtual menos o que já está preso por reservas.
-  const pecas = evento.produtos.map((ep) => ({
-    id: ep.variacao.id,
-    label: `${ep.variacao.produto.nome} ${descreverVariacao(ep.variacao)}`,
-    precoVenda: ep.variacao.produto.precoVenda,
-    disponivel: ep.variacao.estoqueAtual - ep.variacao.estoqueReservado,
-    imagemUrl: urlDaImagem(ep.variacao.produto),
+  return liberadas.map(({ variacao }) => ({
+    id: variacao.id,
+    descricao: descreverItem(variacao),
+    preco: variacao.produto.precoVenda,
+    imagemUrl: urlDaImagem(variacao.produto),
   }))
-
-  return (
-    <main className="flex min-h-screen flex-col bg-neutral-950 px-4 py-10">
-      <div className="mx-auto w-full max-w-2xl">
-        <div className="mb-8 flex flex-col items-center text-center">
-          <MarcaCompleta tamanho={96} priority />
-          <p className="mt-5 text-xs font-semibold tracking-[0.3em] text-primary uppercase">
-            Solicitação da congregação
-          </p>
-          <h1 className="mt-2 text-3xl font-bold text-white">{evento.nome}</h1>
-          {evento.descricao && (
-            <p className="mt-2 text-sm text-neutral-400">{evento.descricao}</p>
-          )}
-          <div className="mt-4 flex flex-wrap items-center justify-center gap-x-4 gap-y-1 text-sm text-neutral-400">
-            <span className="flex items-center gap-1.5">
-              <CalendarDays className="size-4" />
-              {evento.dataInicio.toLocaleDateString("pt-BR")}
-              {evento.dataFim &&
-                ` – ${evento.dataFim.toLocaleDateString("pt-BR")}`}
-            </span>
-            {evento.local && (
-              <span className="flex items-center gap-1.5">
-                <MapPin className="size-4" />
-                {evento.local}
-              </span>
-            )}
-          </div>
-        </div>
-
-        {encerrado ? (
-          <Aviso
-            titulo="Solicitações encerradas"
-            texto="Este evento já foi encerrado."
-          />
-        ) : expirado ? (
-          <Aviso
-            titulo="Prazo encerrado"
-            texto={`O prazo para solicitações terminou em ${evento.prazoReserva?.toLocaleString("pt-BR", { dateStyle: "short", timeStyle: "short" })}.`}
-          />
-        ) : pecas.length === 0 ? (
-          <Aviso
-            titulo="Peças ainda não liberadas"
-            texto="As peças deste evento ainda não foram definidas. Tente novamente em breve."
-          />
-        ) : pecas.every((p) => p.disponivel <= 0) ? (
-          <Aviso
-            titulo="Peças esgotadas"
-            texto="Não há saldo disponível para solicitação neste momento."
-          />
-        ) : (
-          <SolicitacaoForm
-            eventoId={evento.id}
-            pecas={pecas}
-            setores={setores.map((s) => ({ id: s.id, nome: s.nome }))}
-            congregacoes={congregacoes}
-          />
-        )}
-
-        {evento.prazoReserva && !expirado && !encerrado && (
-          <p className="mt-6 flex items-center justify-center gap-1.5 text-center text-xs text-neutral-500">
-            <Clock className="size-3.5" />
-            Solicitações até{" "}
-            {evento.prazoReserva.toLocaleString("pt-BR", {
-              dateStyle: "short",
-              timeStyle: "short",
-            })}
-          </p>
-        )}
-      </div>
-    </main>
-  )
 }

@@ -2,6 +2,7 @@
 
 import { useState } from "react"
 import { Menu } from "lucide-react"
+import { MenuUsuario, type UsuarioDoMenu } from "@/app/(admin)/menu-usuario"
 import { Button } from "@/components/ui/button"
 import {
   Sheet,
@@ -10,10 +11,19 @@ import {
   SheetTitle,
   SheetTrigger,
 } from "@/components/ui/sheet"
+import type { GrupoNav } from "@/lib/navegacao"
 import { Marca } from "./marca"
 import { NavLinks } from "./nav-links"
 
-export function MobileMenu({ alertaPedidos = 0 }: { alertaPedidos?: number }) {
+export function MobileMenu({
+  grupos,
+  usuario,
+  alertaPedidos = 0,
+}: {
+  grupos: GrupoNav[]
+  usuario: UsuarioDoMenu
+  alertaPedidos?: number
+}) {
   const [open, setOpen] = useState(false)
 
   return (
@@ -32,7 +42,7 @@ export function MobileMenu({ alertaPedidos = 0 }: { alertaPedidos?: number }) {
       </SheetTrigger>
       <SheetContent
         side="left"
-        className="w-72 overflow-y-auto border-white/10 bg-neutral-950 p-4 text-white"
+        className="rolagem-escura w-72 border-white/10 bg-neutral-950 p-4 text-white"
       >
         <SheetHeader className="p-0 pb-4">
           <SheetTitle className="flex items-center gap-2.5 text-left text-sm font-semibold tracking-[0.18em] text-white">
@@ -41,9 +51,13 @@ export function MobileMenu({ alertaPedidos = 0 }: { alertaPedidos?: number }) {
           </SheetTitle>
         </SheetHeader>
         <NavLinks
+          grupos={grupos}
           onNavigate={() => setOpen(false)}
           alertaPedidos={alertaPedidos}
         />
+        <div className="mt-auto border-t border-white/10 pt-4">
+          <MenuUsuario {...usuario} onNavigate={() => setOpen(false)} />
+        </div>
       </SheetContent>
     </Sheet>
   )

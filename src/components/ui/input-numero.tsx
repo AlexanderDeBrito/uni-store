@@ -1,6 +1,6 @@
 "use client"
 
-import { useEffect, useRef, useState } from "react"
+import { useState } from "react"
 import { Input } from "@/components/ui/input"
 
 /**
@@ -8,8 +8,7 @@ import { Input } from "@/components/ui/input"
  *
  * Um input controlado com `Number(e.target.value) || 0` nunca esvazia: ao
  * apagar tudo o estado vira 0 e o React repõe "0" na tela, obrigando a digitar
- * depois do zero. Aqui o texto é guardado como string e só vira número ao sair
- * do campo — dá para limpar e digitar normalmente.
+ * depois do zero. Aqui o vazio fica na tela até digitar ou sair do campo.
  */
 export function InputNumero({
   valor,
@@ -28,16 +27,8 @@ export function InputNumero({
   React.ComponentProps<typeof Input>,
   "value" | "onChange" | "type" | "min" | "max"
 >) {
-  const [texto, setTexto] = useState(() => String(valor))
-  const focado = useRef(false)
-
-  // Ressincroniza quando o valor muda por fora (botões +/-, reset do form),
-  // sem atropelar o campo que o usuário deixou vazio de propósito.
-  useEffect(() => {
-    if (focado.current && texto === "") return
-    if (Number(texto) !== valor) setTexto(String(valor))
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [valor])
+  // Só o vazio é daqui; o número mostrado é sempre o do pai.
+  const [vazio, setVazio] = useState(false)
 
   function limitar(n: number): number {
     let saida = n
@@ -53,10 +44,9 @@ export function InputNumero({
       inputMode="numeric"
       min={min}
       max={max}
-      value={texto}
+      value={vazio ? "" : String(valor)}
       className={className}
       onFocus={(e) => {
-        focado.current = true
         e.target.select() // clicar já seleciona: digitar substitui
         props.onFocus?.(e)
       }}
@@ -65,7 +55,7 @@ export function InputNumero({
 
         // Vazio continua vazio na tela; o pai recebe o mínimo.
         if (bruto === "") {
-          setTexto("")
+          setVazio(true)
           aoMudar(min ?? 0)
           return
         }
@@ -74,16 +64,11 @@ export function InputNumero({
         if (Number.isNaN(numero)) return
 
         const limitado = limitar(Math.trunc(numero))
-        setTexto(String(limitado))
+        setVazio(false)
         aoMudar(limitado)
       }}
       onBlur={(e) => {
-        focado.current = false
-        if (texto === "") {
-          const padrao = min ?? 0
-          setTexto(String(padrao))
-          aoMudar(padrao)
-        }
+        setVazio(false)
         props.onBlur?.(e)
       }}
     />

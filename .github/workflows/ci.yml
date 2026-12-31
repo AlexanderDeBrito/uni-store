@@ -1,0 +1,81 @@
+name: CI
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  segredos:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    env:
+      VERSAO: 8.30.1
+      SHA256: 551f6fc83ea457d62a0d98237cbad105af8d557003051f41f3e7ca7b3f2470eb
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          fetch-depth: 0 # segredo apagado continua no histórico
+          persist-credentials: false
+      - name: Procurar segredos em todo o histórico
+        run: |
+          curl -fsSL -o /tmp/gitleaks.tar.gz "https://github.com/gitleaks/gitleaks/releases/download/v${VERSAO}/gitleaks_${VERSAO}_linux_x64.tar.gz"
+          echo "${SHA256}  /tmp/gitleaks.tar.gz" | sha256sum -c -
+          tar -xzf /tmp/gitleaks.tar.gz -C /tmp gitleaks
+          /tmp/gitleaks git --redact --no-banner .
+
+  verificar:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    services:
+      postgres:
+        image: postgres:17
+        env:
+          # Banco descartável do próprio job; nenhum valor daqui é segredo.
+          POSTGRES_USER: teste
+          POSTGRES_PASSWORD: teste
+          POSTGRES_DB: unistore_test
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U teste -d unistore_test"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 10
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-node@v5
+        with:
+          node-version: 24
+          cache: npm
+      - name: Instalar dependências
+        id: instalar
+        run: npm ci
+
+      # Cada verificação roda mesmo que a anterior falhe, para o PR mostrar tudo
+      # de uma vez. Qualquer falha continua reprovando o job.
+      - name: Tipos
+        run: npm run typecheck
+      - name: Lint
+        if: ${{ !cancelled() && steps.instalar.outcome == 'success' }}
+        run: npm run lint
+      - name: Testes
+        if: ${{ !cancelled() && steps.instalar.outcome == 'success' }}
+        run: npm test
+        env:
+          TEST_DATABASE_URL: postgresql://teste:teste@localhost:5432/unistore_test
+      - name: Build
+        if: ${{ !cancelled() && steps.instalar.outcome == 'success' }}
+        run: npm run build
+        env:
+          # Fictícios: o build não pode depender de banco nem de segredo.
+          DATABASE_URL: postgresql://ficticio:ficticio@localhost:5432/ficticio
+          DIRECT_URL: postgresql://ficticio:ficticio@localhost:5432/ficticio
+          AUTH_SECRET: valor-ficticio-so-para-o-build-do-ci

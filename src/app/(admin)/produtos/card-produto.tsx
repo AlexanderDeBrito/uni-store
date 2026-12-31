@@ -41,7 +41,7 @@ export type ProdutoCard = {
 
 function Campo({ rotulo, valor }: { rotulo: string; valor: string }) {
   return (
-    <div>
+    <div className="min-w-0 break-words">
       <p className="eyebrow mb-0.5">{rotulo}</p>
       <p className="text-sm text-texto-forte">{valor}</p>
     </div>
@@ -52,10 +52,14 @@ export function CardProduto({
   produto,
   modelos,
   uploadDisponivel,
+  podeGerenciar,
+  veCusto,
 }: {
   produto: ProdutoCard
   modelos: { id: string; nome: string }[]
   uploadDisponivel: boolean
+  podeGerenciar: boolean
+  veCusto: boolean
 }) {
   const [aberto, setAberto] = useState(false)
 
@@ -65,7 +69,7 @@ export function CardProduto({
 
   return (
     <>
-      <div className="card-surface flex flex-col overflow-hidden">
+      <div className="card-surface flex min-w-0 flex-col overflow-hidden">
         <button
           type="button"
           onClick={() => setAberto(true)}
@@ -73,7 +77,7 @@ export function CardProduto({
           title="Ver detalhes"
         >
           <ImagemProduto fonte={produto} alt={produto.nome} />
-          <span className="absolute top-2 left-2 rounded-full bg-white/90 px-2 py-0.5 text-[10px] font-semibold tracking-wider text-texto-medio uppercase backdrop-blur">
+          <span className="absolute top-2 left-2 rounded-full bg-superficie/90 px-2 py-0.5 text-[10px] font-semibold tracking-wider text-texto-medio uppercase backdrop-blur">
             {labelCategoria(produto.categoria)}
           </span>
           {!produto.ativo && (
@@ -87,7 +91,7 @@ export function CardProduto({
           <button
             type="button"
             onClick={() => setAberto(true)}
-            className="text-left"
+            className="min-w-0 text-left"
           >
             <p
               className="truncate font-semibold text-texto-forte hover:underline"
@@ -105,7 +109,7 @@ export function CardProduto({
               {produto.variacoes.slice(0, 4).map((v) => (
                 <span
                   key={v.id}
-                  className={`rounded-md px-1.5 py-0.5 text-[11px] font-medium ${
+                  className={`max-w-full truncate rounded-md px-1.5 py-0.5 text-[11px] font-medium ${
                     v.estoqueAtual - v.estoqueReservado <= 0
                       ? "bg-destructive/10 text-destructive"
                       : "bg-muted text-texto-medio"
@@ -123,28 +127,30 @@ export function CardProduto({
             </div>
           )}
 
-          <div className="mt-auto flex items-center justify-between gap-2 pt-4">
+          <div className="mt-auto flex flex-wrap items-center justify-between gap-2 pt-4">
             <span className="flex items-center gap-1.5 text-xs text-texto-fraco">
               <Boxes className="size-3.5" />
               {disponivel} disp.
               {reservado > 0 && ` · ${reservado} res.`}
             </span>
-            <div className="flex gap-1">
-              <EditarProdutoDialog
-                produto={produto}
-                modelos={modelos}
-                uploadDisponivel={uploadDisponivel}
-                trigger={
-                  <Button variant="ghost" size="icon-sm" aria-label="Editar produto">
-                    <Pencil className="size-4" />
-                  </Button>
-                }
-              />
-              <ExcluirProdutoButton
-                produtoId={produto.id}
-                descricao={produto.nome}
-              />
-            </div>
+            {podeGerenciar && (
+              <div className="flex gap-1">
+                <EditarProdutoDialog
+                  produto={produto}
+                  modelos={modelos}
+                  uploadDisponivel={uploadDisponivel}
+                  trigger={
+                    <Button variant="ghost" size="icon-sm" aria-label="Editar produto">
+                      <Pencil className="size-4" />
+                    </Button>
+                  }
+                />
+                <ExcluirProdutoButton
+                  produtoId={produto.id}
+                  descricao={produto.nome}
+                />
+              </div>
+            )}
           </div>
         </div>
       </div>
@@ -173,10 +179,12 @@ export function CardProduto({
                 rotulo="Preço de venda"
                 valor={formatarBRL(produto.precoVenda)}
               />
-              <Campo
-                rotulo="Custo de referência"
-                valor={formatarBRL(produto.custoReferencia)}
-              />
+              {veCusto && (
+                <Campo
+                  rotulo="Custo de referência"
+                  valor={formatarBRL(produto.custoReferencia)}
+                />
+              )}
               {produto.modelo && (
                 <Campo rotulo="Modelo" valor={produto.modelo.nome} />
               )}
@@ -227,13 +235,13 @@ export function CardProduto({
 
             <div className="flex items-end justify-between rounded-xl bg-neutral-950 p-4 text-white">
               <div>
-                <p className="text-xs tracking-widest text-texto-tenue uppercase">
+                <p className="text-xs tracking-widest text-neutral-400 uppercase">
                   Em estoque
                 </p>
                 <p className="text-2xl font-bold">{estoque}</p>
               </div>
               <div className="text-right">
-                <p className="text-xs tracking-widest text-texto-tenue uppercase">
+                <p className="text-xs tracking-widest text-neutral-400 uppercase">
                   Disponível para venda
                 </p>
                 <p className="text-lg font-semibold">{disponivel}</p>

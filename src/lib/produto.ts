@@ -6,6 +6,8 @@ export const CATEGORIAS: {
   descricao: string
   usaModelo: "obrigatorio" | "opcional" | "nao"
   usaVariacoes: boolean
+  /** Fora do cadastro novo; os produtos que já existem seguem valendo. */
+  soAntigos?: boolean
 }[] = [
   {
     value: "VESTUARIO",
@@ -27,6 +29,7 @@ export const CATEGORIAS: {
     descricao: "Livros, devocionais, bíblias",
     usaModelo: "nao",
     usaVariacoes: false,
+    soAntigos: true,
   },
   {
     value: "ALIMENTO",
@@ -34,8 +37,12 @@ export const CATEGORIAS: {
     descricao: "Água, refrigerante, café, chocolate quente",
     usaModelo: "nao",
     usaVariacoes: false,
+    soAntigos: true,
   },
 ]
+
+/** As que aparecem ao cadastrar um produto. */
+export const CATEGORIAS_DE_CADASTRO = CATEGORIAS.filter((c) => !c.soAntigos)
 
 export function categoria(value: string) {
   return CATEGORIAS.find((c) => c.value === value)
@@ -43,15 +50,6 @@ export function categoria(value: string) {
 
 export function labelCategoria(value: string): string {
   return categoria(value)?.label ?? value
-}
-
-/**
- * Alimentos por volume: converte litros em porções pelo tamanho do copo.
- * Ex.: 5 L com copo de 200 ml → 25 porções.
- */
-export function porcoesDeLitros(litros: number, mlPorPorcao: number): number {
-  if (mlPorPorcao <= 0) return 0
-  return Math.floor((litros * 1000) / mlPorPorcao)
 }
 
 /** Rótulo curto da variação para listas e selects. */

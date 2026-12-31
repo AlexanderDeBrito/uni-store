@@ -17,7 +17,7 @@ import { formatarBRL, parseBRL } from "@/lib/money"
 import { FORMAS_PAGAMENTO } from "@/lib/constantes"
 import {
   atenderSolicitacaoComVenda,
-  definirStatusSolicitacao,
+  encerrarSemVenda,
 } from "@/server/solicitacoes"
 
 export type ItemEntrega = {
@@ -30,11 +30,12 @@ export type ItemEntrega = {
 type Forma = "CARTAO" | "PIX" | "DINHEIRO"
 
 /**
- * Atendimento da solicitação, em dois passos.
+ * Entrega da solicitação, em dois passos.
  *
  * Primeiro pergunta se a entrega deve virar venda. Só o "sim" abre o painel de
- * pagamento e baixa o estoque; o "não" apenas encerra a solicitação e devolve
- * as peças ao disponível, para quem controla o dinheiro por fora.
+ * pagamento e baixa o estoque; o "não" marca como entregue sem mexer no estoque,
+ * para quem controla o dinheiro por fora. Nos dois casos o líder recebe o
+ * comprovante por e-mail.
  */
 export function AtenderDialog({
   aberto,
@@ -44,6 +45,7 @@ export function AtenderDialog({
   liderNome,
   congregacao,
   itens,
+  podeEncerrarSemVenda,
 }: {
   aberto: boolean
   aoFechar: () => void
@@ -52,6 +54,7 @@ export function AtenderDialog({
   liderNome: string
   congregacao: string
   itens: ItemEntrega[]
+  podeEncerrarSemVenda: boolean
 }) {
   const [passo, setPasso] = useState<"pergunta" | "venda">("pergunta")
   const [pending, startTransition] = useTransition()
@@ -93,7 +96,7 @@ export function AtenderDialog({
   function ajustar(itemId: string, delta: number) {
     const item = itens.find((i) => i.id === itemId)
     if (!item) return
-    // Não passa do pedido: o excedente não está preso no estoque.
+    // Não passa do que o líder pediu.
     setQuantidades((prev) => ({
       ...prev,
       [itemId]: Math.min(item.quantidade, Math.max(0, (prev[itemId] ?? 0) + delta)),
@@ -110,11 +113,11 @@ export function AtenderDialog({
     }))
   }
 
-  function encerrarSemVenda() {
+  function entregarSemVenda() {
     startTransition(async () => {
-      const res = await definirStatusSolicitacao(solicitacaoId, "ATENDIDA")
+      const res = await encerrarSemVenda(solicitacaoId)
       if (res.ok) {
-        toast.success("Solicitação encerrada — o estoque não foi alterado.")
+        toast.success(res.message)
         fechar()
       } else {
         toast.error(res.message)
@@ -158,10 +161,10 @@ export function AtenderDialog({
           <>
             <DialogHeader>
               <DialogTitle className="flex items-center gap-2">
-                <Check className="size-5" /> Atender {codigo}
+                <Check className="size-5" /> Entregar {codigo}
               </DialogTitle>
               <DialogDescription>
-                {congregacao} · {liderNome} — {itens.length} peça(s), total
+                {congregacao} · {liderNome} — {itens.reduce((acc, i) => acc + i.quantidade, 0)} peça(s), total
                 estimado de {formatarBRL(total)}.
               </DialogDescription>
             </DialogHeader>
@@ -183,24 +186,26 @@ export function AtenderDialog({
                   Abre o painel de pagamento e baixa o estoque
                 </span>
               </Button>
-              <Button
-                variant="outline"
-                className="h-auto flex-col items-start gap-1 py-3 text-left"
-                onClick={encerrarSemVenda}
-                disabled={pending}
-              >
-                <span className="flex items-center gap-2 font-semibold">
-                  {pending ? (
-                    <Loader2 className="size-4 animate-spin" />
-                  ) : (
-                    <X className="size-4" />
-                  )}
-                  Não, apenas encerrar
-                </span>
-                <span className="text-xs font-normal text-texto-tenue">
-                  Fecha a solicitação sem mexer no estoque
-                </span>
-              </Button>
+              {podeEncerrarSemVenda && (
+                <Button
+                  variant="outline"
+                  className="h-auto flex-col items-start gap-1 py-3 text-left"
+                  onClick={entregarSemVenda}
+                  disabled={pending}
+                >
+                  <span className="flex items-center gap-2 font-semibold">
+                    {pending ? (
+                      <Loader2 className="size-4 animate-spin" />
+                    ) : (
+                      <X className="size-4" />
+                    )}
+                    Não, só marcar entregue
+                  </span>
+                  <span className="text-xs font-normal text-texto-tenue">
+                    Não registra venda nem mexe no estoque
+                  </span>
+                </Button>
+              )}
             </div>
 
             <div className="flex justify-end">

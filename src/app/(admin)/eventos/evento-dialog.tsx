@@ -1,9 +1,8 @@
 "use client"
 
-import { useActionState, useState } from "react"
-import { toast } from "sonner"
-import { Loader2 } from "lucide-react"
-import { Button } from "@/components/ui/button"
+import { useState } from "react"
+import { CampoData } from "@/components/campo-data"
+import { FormularioDialogo } from "@/components/formulario-dialogo"
 import {
   Dialog,
   DialogContent,
@@ -17,7 +16,6 @@ import { Label } from "@/components/ui/label"
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs"
 import { Textarea } from "@/components/ui/textarea"
 import { formatarBRL } from "@/lib/money"
-import { estadoInicial } from "@/server/action-state"
 import { salvarEvento } from "@/server/eventos"
 import type { ProdutoLink } from "./link-dialog"
 
@@ -42,19 +40,6 @@ export function EventoDialog({
   const [open, setOpen] = useState(false)
   const [selecionados, setSelecionados] =
     useState<string[]>(selecionadosIniciais)
-
-  // Fechar dentro da própria action evita o setState-em-effect.
-  const [state, action, pending] = useActionState(async (
-    prev: typeof estadoInicial,
-    formData: FormData
-  ) => {
-    const res = await salvarEvento(prev, formData)
-    if (res.ok) {
-      toast.success(res.message)
-      setOpen(false)
-    }
-    return res
-  }, estadoInicial)
 
   function alternar(id: string) {
     setSelecionados((prev) =>
@@ -90,9 +75,10 @@ export function EventoDialog({
       {!evento && (
         <div className="space-y-2">
           <Label htmlFor="ev-inicio">Data de início *</Label>
-          <Input id="ev-inicio" name="dataInicio" type="date" required />
+          <CampoData id="ev-inicio" name="dataInicio" required />
           <p className="text-xs text-texto-tenue">
-            Depois de criado, as datas e o status ficam em “Configurar link”.
+            O evento nasce Planejado, com os dois links fechados. Datas, status e
+            publicação ficam em “Configurar links”.
           </p>
         </div>
       )}
@@ -101,7 +87,7 @@ export function EventoDialog({
 
   const pecas = (
     <div className="space-y-2">
-      <Label>Peças disponíveis no link</Label>
+      <Label>Peças disponíveis nos links</Label>
       <div className="max-h-64 space-y-1 overflow-y-auto rounded-xl border border-linha p-2">
         {produtos.length === 0 && (
           <p className="p-3 text-sm text-texto-tenue">
@@ -160,12 +146,12 @@ export function EventoDialog({
           <DialogTitle>{evento ? "Editar evento" : "Novo evento"}</DialogTitle>
           <DialogDescription>
             {evento
-              ? "Dados do evento e peças que aparecem no link público."
-              : "O evento gera um link público de reserva para os clientes."}
+              ? "Dados do evento e peças que aparecem nos dois links públicos."
+              : "O evento tem dois links públicos: o de reserva e o de pedido do líder."}
           </DialogDescription>
         </DialogHeader>
 
-        <form action={action} className="space-y-4">
+        <FormularioDialogo acao={salvarEvento} aoFechar={() => setOpen(false)}>
           {evento && <input type="hidden" name="id" value={evento.id} />}
 
           {/* Fora das abas de propósito: um painel desmontado não enviaria os
@@ -189,27 +175,7 @@ export function EventoDialog({
           ) : (
             dados
           )}
-
-          {!state.ok && state.message && (
-            <p className="text-sm font-medium text-destructive">
-              {state.message}
-            </p>
-          )}
-
-          <div className="flex justify-end gap-2">
-            <Button
-              type="button"
-              variant="outline"
-              onClick={() => setOpen(false)}
-            >
-              Cancelar
-            </Button>
-            <Button type="submit" disabled={pending}>
-              {pending && <Loader2 className="animate-spin" />}
-              Salvar
-            </Button>
-          </div>
-        </form>
+        </FormularioDialogo>
       </DialogContent>
     </Dialog>
   )

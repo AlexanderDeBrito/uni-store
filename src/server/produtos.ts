@@ -1,14 +1,16 @@
 "use server"
 
 import { revalidatePath } from "next/cache"
-import { z } from "zod"
+import { z } from "@/lib/zod"
 import { Prisma } from "@prisma/client"
 import type { CategoriaProduto } from "@prisma/client"
 import { db } from "@/lib/db"
-import { requireAuth } from "@/lib/auth"
+import { exigirNaAction } from "@/lib/auth"
 import { parseBRL } from "@/lib/money"
 import { urlDoBucket } from "@/lib/storage"
-import { categoria as infoCategoria, porcoesDeLitros } from "@/lib/produto"
+import { acharVariacao, chaveDaCor, padronizarCores } from "@/lib/cores"
+import { ErroDeNegocio, mensagemDeFalha } from "@/lib/erros"
+import { categoria as infoCategoria } from "@/lib/produto"
 import type { ActionState } from "./action-state"
 
 const variacaoSchema = z.object({
@@ -23,6 +25,8 @@ const produtoSchema = z.object({
     message: "Escolha a categoria",
   }),
   modeloId: z.string().optional(),
+  /** Modelo digitado no próprio cadastro: nasce junto com o produto. */
+  modeloNovo: z.string().trim().min(1, "Informe o nome do modelo").optional(),
   descricao: z.string().trim().optional(),
   precoVenda: z.number().int().positive("Informe o preço de venda"),
   custoReferencia: z.number().int().nonnegative().nullable(),
@@ -30,6 +34,18 @@ const produtoSchema = z.object({
   mlPorPorcao: z.number().int().positive().nullable(),
   variacoes: z.array(variacaoSchema).min(1, "Informe ao menos uma variação"),
 })
+
+/** Arte do modelo novo; o arquivo já está no Storage, aqui chega só a URL. */
+function lerArteDoModelo(formData: FormData) {
+  const url = (formData.get("modeloArteUrl") as string) || ""
+  if (!url) return {}
+  if (!urlDoBucket(url)) throw new ErroDeNegocio("Arquivo do modelo inválido.")
+  return {
+    arquivoUrl: url,
+    arquivoNome: (formData.get("modeloArteNome") as string) || null,
+    arquivoTipo: (formData.get("modeloArteTipo") as string) || null,
+  }
+}
 
 function lerImagem(formData: FormData) {
   const url = (formData.get("imagemUrl") as string) || ""
@@ -64,6 +80,7 @@ function lerFormulario(formData: FormData) {
     nome: formData.get("nome"),
     categoria: formData.get("categoria"),
     modeloId: (formData.get("modeloId") as string) || undefined,
+    modeloNovo: formData.get("modeloNovo") ?? undefined,
     descricao: (formData.get("descricao") as string) || undefined,
     precoVenda: preco ?? 0,
     custoReferencia: custo,
@@ -73,18 +90,29 @@ function lerFormulario(formData: FormData) {
   })
 }
 
+const FALTA_TAMANHO = "Escolha o tamanho de cada variação."
+
 /** Valida as regras que dependem da categoria escolhida. */
 function validarCategoria(dados: {
   categoria: CategoriaProduto
   modeloId?: string
+  modeloNovo?: string
   unidadeMedida: string
   mlPorPorcao: number | null
+  variacoes: { tamanho: string }[]
 }): string | null {
   const info = infoCategoria(dados.categoria)
   if (!info) return "Categoria inválida."
 
-  if (info.usaModelo === "obrigatorio" && !dados.modeloId) {
+  if (
+    info.usaModelo === "obrigatorio" &&
+    !dados.modeloId &&
+    !dados.modeloNovo
+  ) {
     return `Selecione o modelo — obrigatório em ${info.label}.`
+  }
+  if (dados.categoria === "VESTUARIO" && dados.variacoes.some((v) => !v.tamanho)) {
+    return FALTA_TAMANHO
   }
   if (dados.categoria === "ALIMENTO" && dados.unidadeMedida === "LITRO") {
     if (!dados.mlPorPorcao || dados.mlPorPorcao <= 0) {
@@ -98,7 +126,8 @@ export async function criarProduto(
   _prev: ActionState,
   formData: FormData
 ): Promise<ActionState> {
-  const session = await requireAuth()
+  const acesso = await exigirNaAction("produtos.gerenciar")
+  if (!acesso.ok) return acesso
 
   const parsed = lerFormulario(formData)
   if (!parsed.success) {
@@ -110,25 +139,38 @@ export async function criarProduto(
   if (erroCategoria) return { ok: false, message: erroCategoria }
 
   let imagem
+  let arteDoModelo: ReturnType<typeof lerArteDoModelo>
   try {
     imagem = lerImagem(formData)
+    arteDoModelo = lerArteDoModelo(formData)
   } catch (e) {
     return { ok: false, message: (e as Error).message }
   }
 
-  // Variação sem cor/tamanho repetida seria conflito de unicidade.
-  const chaves = dados.variacoes.map((v) => `${v.cor}|${v.tamanho}`)
+  // "Bordô" e "bordo" são a mesma cor: a chave ignora acento e caixa.
+  const chaves = dados.variacoes.map((v) => `${chaveDaCor(v.cor)}|${v.tamanho}`)
   if (new Set(chaves).size !== chaves.length) {
     return { ok: false, message: "Há variações repetidas (mesma cor e tamanho)." }
   }
 
   try {
     await db.$transaction(async (tx) => {
+      // Na mesma transação: sem produto, o modelo novo também não fica.
+      const modeloNovo =
+        dados.modeloNovo && infoCategoria(dados.categoria)?.usaModelo !== "nao"
+          ? await tx.modelo.create({
+              data: { nome: dados.modeloNovo, ...arteDoModelo },
+            })
+          : null
+      const nomeDaCor = await padronizarCores(
+        tx,
+        dados.variacoes.map((v) => v.cor)
+      )
       const produto = await tx.produto.create({
         data: {
           nome: dados.nome,
           categoria: dados.categoria,
-          modeloId: dados.modeloId || null,
+          modeloId: modeloNovo?.id ?? (dados.modeloId || null),
           descricao: dados.descricao || null,
           precoVenda: dados.precoVenda,
           custoReferencia: dados.custoReferencia,
@@ -143,7 +185,7 @@ export async function criarProduto(
         const variacao = await tx.variacao.create({
           data: {
             produtoId: produto.id,
-            cor: v.cor,
+            cor: nomeDaCor(v.cor),
             tamanho: v.tamanho,
             estoqueAtual: v.quantidade,
           },
@@ -154,11 +196,11 @@ export async function criarProduto(
             data: {
               variacaoId: variacao.id,
               tipo: "ENTRADA",
-              origem: "AJUSTE_MANUAL",
+              origem: "ESTOQUE_INICIAL",
               quantidade: v.quantidade,
               custoUnitario: dados.custoReferencia,
               observacao: "Quantidade inicial do cadastro",
-              usuarioId: session.user.id,
+              usuarioId: acesso.usuario.id,
             },
           })
         }
@@ -166,12 +208,19 @@ export async function criarProduto(
     })
   } catch (e) {
     if (e instanceof Prisma.PrismaClientKnownRequestError && e.code === "P2002") {
-      return { ok: false, message: "Já existe uma variação igual neste produto." }
+      return {
+        ok: false,
+        message:
+          e.meta?.modelName === "Modelo"
+            ? `Já existe um modelo chamado "${dados.modeloNovo}". Escolha-o na lista.`
+            : "Já existe uma variação igual neste produto.",
+      }
     }
-    return { ok: false, message: (e as Error).message }
+    return { ok: false, message: mensagemDeFalha(e, "criarProduto") }
   }
 
   revalidatePath("/produtos")
+  revalidatePath("/produtos/modelos")
   revalidatePath("/estoque")
   return { ok: true, message: "Produto cadastrado." }
 }
@@ -191,7 +240,8 @@ export async function atualizarProduto(
   _prev: ActionState,
   formData: FormData
 ): Promise<ActionState> {
-  await requireAuth()
+  const acesso = await exigirNaAction("produtos.gerenciar")
+  if (!acesso.ok) return acesso
 
   const preco = parseBRL((formData.get("precoVenda") as string) ?? "")
   const custoStr = ((formData.get("custoReferencia") as string) ?? "").trim()
@@ -250,7 +300,8 @@ export async function adicionarVariacao(
   _prev: ActionState,
   formData: FormData
 ): Promise<ActionState> {
-  const session = await requireAuth()
+  const acesso = await exigirNaAction("produtos.gerenciar")
+  if (!acesso.ok) return acesso
 
   const parsed = novaVariacaoSchema.safeParse({
     produtoId: formData.get("produtoId"),
@@ -265,22 +316,48 @@ export async function adicionarVariacao(
 
   try {
     await db.$transaction(async (tx) => {
-      const produto = await tx.produto.findUnique({ where: { id: produtoId } })
-      if (!produto) throw new Error("Produto não encontrado.")
+      // Trava o produto: duas grafias da mesma cor ao mesmo tempo passariam.
+      await tx.$queryRaw`
+        SELECT "id" FROM "Produto" WHERE "id" = ${produtoId} FOR UPDATE
+      `
+      const produto = await tx.produto.findUnique({
+        where: { id: produtoId },
+        include: { variacoes: { orderBy: { id: "asc" } } },
+      })
+      if (!produto) throw new ErroDeNegocio("Produto não encontrado.")
+      if (produto.categoria === "VESTUARIO" && !tamanho) {
+        throw new ErroDeNegocio(FALTA_TAMANHO)
+      }
+      const existente = acharVariacao(produto.variacoes, { cor, tamanho })
+      if (existente) {
+        throw new ErroDeNegocio(
+          `Essa cor e tamanho já existem no produto${existente.cor ? ` (${existente.cor})` : ""}. Para somar peças, use Estoque.`
+        )
+      }
 
+      // A grafia que o produto já usa vence a geral.
+      const doProduto = produto.variacoes.find(
+        (v) => chaveDaCor(v.cor) === chaveDaCor(cor)
+      )
+      const nomeDaCor = await padronizarCores(tx, [cor])
       const variacao = await tx.variacao.create({
-        data: { produtoId, cor, tamanho, estoqueAtual: quantidade },
+        data: {
+          produtoId,
+          cor: doProduto?.cor ?? nomeDaCor(cor),
+          tamanho,
+          estoqueAtual: quantidade,
+        },
       })
       if (quantidade > 0) {
         await tx.movimentacaoEstoque.create({
           data: {
             variacaoId: variacao.id,
             tipo: "ENTRADA",
-            origem: "AJUSTE_MANUAL",
+            origem: "ESTOQUE_INICIAL",
             quantidade,
             custoUnitario: produto.custoReferencia,
             observacao: "Quantidade inicial da variação",
-            usuarioId: session.user.id,
+            usuarioId: acesso.usuario.id,
           },
         })
       }
@@ -289,7 +366,7 @@ export async function adicionarVariacao(
     if (e instanceof Prisma.PrismaClientKnownRequestError && e.code === "P2002") {
       return { ok: false, message: "Essa cor e tamanho já existem no produto." }
     }
-    return { ok: false, message: (e as Error).message }
+    return { ok: false, message: mensagemDeFalha(e, "adicionarVariacao") }
   }
 
   revalidatePath("/produtos")
@@ -297,16 +374,9 @@ export async function adicionarVariacao(
   return { ok: true, message: "Variação adicionada." }
 }
 
-/** Converte litros em porções para o formulário de alimentos. */
-export async function calcularPorcoes(
-  litros: number,
-  mlPorPorcao: number
-): Promise<number> {
-  return porcoesDeLitros(litros, mlPorPorcao)
-}
-
 export async function excluirProduto(id: string): Promise<ActionState> {
-  await requireAuth()
+  const acesso = await exigirNaAction("produtos.gerenciar")
+  if (!acesso.ok) return acesso
 
   const produto = await db.produto.findUnique({
     where: { id },
