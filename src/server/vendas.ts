@@ -13,6 +13,7 @@ import {
   travarVariacoes,
 } from "@/lib/estoque-preso"
 import { formatarBRL } from "@/lib/money"
+import { precoNaCorrecao, precoNaForma, soEmDinheiro } from "@/lib/preco"
 import { liberarReservasVencidas } from "@/lib/vencimentos"
 import { custoUnitarioVariacao } from "./custo"
 
@@ -102,10 +103,11 @@ async function travarVenda(tx: Tx, vendaId: string) {
   if (linhas.length === 0) throw new ErroDeNegocio("Venda não encontrada.")
 }
 
-/** Item novo: preço e custo de agora, só de produto à venda. */
+/** Item novo: preço (da forma de pagamento) e custo de agora, só de produto à venda. */
 async function precificar(
   tx: Tx,
-  item: { variacaoId: string; quantidade: number }
+  item: { variacaoId: string; quantidade: number },
+  emDinheiro: boolean
 ): Promise<ItemPrecificado> {
   const variacao = await tx.variacao.findUnique({
     where: { id: item.variacaoId },
@@ -118,7 +120,7 @@ async function precificar(
   return {
     variacaoId: item.variacaoId,
     quantidade: item.quantidade,
-    precoUnitario: variacao.produto.precoVenda,
+    precoUnitario: precoNaForma(variacao.produto, emDinheiro),
     custoUnitario: await custoUnitarioVariacao(tx, item.variacaoId),
   }
 }
@@ -132,21 +134,28 @@ function porVariacao(itens: { variacaoId: string; quantidade: number }[]) {
   return mapa
 }
 
+type Pagamento = { forma: FormaPagamento; valor: number }
+
 /**
- * Pagamentos a gravar, já conferidos com o total. Sem a lista no envio, uma
- * venda dividida mantém a divisão que tem; nas demais o total vai na forma
- * escolhida.
+ * Divisão do pagamento, ou null quando o total vai todo na forma escolhida. Sem
+ * a lista no envio, uma venda dividida mantém a divisão que tem.
  */
+function divisaoDoPagamento(
+  dados: VendaPayload,
+  gravados: Pagamento[] = []
+): Pagamento[] | null {
+  if (dados.pagamentos) return dados.pagamentos
+  if (gravados.length < 2) return null
+  return gravados.map(({ forma, valor }) => ({ forma, valor }))
+}
+
+/** Pagamentos a gravar, já conferidos com o total. */
 function fecharPagamentos(
   dados: VendaPayload,
   total: number,
-  gravados: { forma: FormaPagamento; valor: number }[] = []
+  divisao: Pagamento[] | null
 ) {
-  const pagamentos =
-    dados.pagamentos ??
-    (gravados.length > 1
-      ? gravados.map(({ forma, valor }) => ({ forma, valor }))
-      : [{ forma: dados.formaPagamento, valor: total }])
+  const pagamentos = divisao ?? [{ forma: dados.formaPagamento, valor: total }]
 
   const soma = pagamentos.reduce((acc, p) => acc + p.valor, 0)
   if (soma !== total) {
@@ -222,6 +231,8 @@ export async function criarVenda(payload: VendaPayload): Promise<VendaResult> {
   }
   const dados = parsed.data
   const usuarioId = acesso.usuario.id
+  const divisao = divisaoDoPagamento(dados)
+  const emDinheiro = soEmDinheiro(divisao ?? [{ forma: dados.formaPagamento }])
 
   const anterior = await vendaDoEnvio(dados.chaveIdempotencia)
   if (anterior) return anterior
@@ -249,7 +260,7 @@ export async function criarVenda(payload: VendaPayload): Promise<VendaResult> {
       await travarVariacoes(tx, dados.itens.map((i) => i.variacaoId))
       const itens: ItemPrecificado[] = []
       for (const item of dados.itens) {
-        const precificado = await precificar(tx, item)
+        const precificado = await precificar(tx, item, emDinheiro)
         await baixarEstoque(tx, item.variacaoId, item.quantidade)
         await tx.vendaItem.create({
           data: { vendaId: venda.id, ...precificado },
@@ -268,7 +279,11 @@ export async function criarVenda(payload: VendaPayload): Promise<VendaResult> {
       }
 
       const { total, lucroTotal } = somarItens(itens)
-      const { pagamentos, formaPagamento } = fecharPagamentos(dados, total)
+      const { pagamentos, formaPagamento } = fecharPagamentos(
+        dados,
+        total,
+        divisao
+      )
       await tx.vendaPagamento.createMany({
         data: pagamentos.map((p) => ({ vendaId: venda.id, ...p })),
       })
@@ -296,7 +311,8 @@ export async function criarVenda(payload: VendaPayload): Promise<VendaResult> {
 
 /**
  * Corrige os dados de uma venda. Item já gravado mantém preço e custo da época,
- * inclusive se a quantidade mudar; item novo (ou com a variação trocada) entra
+ * inclusive se a quantidade mudar; trocar entre dinheiro e cartão/Pix troca o
+ * preço só de quem ainda está no preço atual (ver precoNaCorrecao). Item novo (ou com a variação trocada) entra
  * pelo preço atual. O estoque anda só pela diferença.
  */
 export async function editarVenda(
@@ -317,10 +333,18 @@ export async function editarVenda(
     await liberarReservasVencidas()
     await db.$transaction(async (tx) => {
       await travarVenda(tx, vendaId)
-      const gravados = await tx.vendaItem.findMany({ where: { vendaId } })
+      const gravados = await tx.vendaItem.findMany({
+        where: { vendaId },
+        include: { variacao: { include: { produto: true } } },
+      })
       const pagamentosGravados = await tx.vendaPagamento.findMany({
         where: { vendaId },
       })
+      const divisao = divisaoDoPagamento(dados, pagamentosGravados)
+      const eraEmDinheiro = soEmDinheiro(pagamentosGravados)
+      const emDinheiro = soEmDinheiro(
+        divisao ?? [{ forma: dados.formaPagamento }]
+      )
 
       const idsEnviados = dados.itens.flatMap((i) => i.id ?? [])
       if (
@@ -344,18 +368,27 @@ export async function editarVenda(
           (g) => g.id === item.id && g.variacaoId === item.variacaoId
         )
         if (gravado) {
-          const { variacaoId, precoUnitario, custoUnitario } = gravado
+          const { variacaoId, custoUnitario } = gravado
           const { quantidade } = item
+          const precoUnitario = precoNaCorrecao(
+            gravado.precoUnitario,
+            gravado.variacao.produto,
+            eraEmDinheiro,
+            emDinheiro
+          )
           mantidos.push(gravado.id)
-          if (quantidade !== gravado.quantidade) {
+          if (
+            quantidade !== gravado.quantidade ||
+            precoUnitario !== gravado.precoUnitario
+          ) {
             await tx.vendaItem.update({
               where: { id: gravado.id },
-              data: { quantidade },
+              data: { quantidade, precoUnitario },
             })
           }
           itens.push({ variacaoId, quantidade, precoUnitario, custoUnitario })
         } else {
-          const precificado = await precificar(tx, item)
+          const precificado = await precificar(tx, item, emDinheiro)
           const novo = await tx.vendaItem.create({
             data: { vendaId, ...precificado },
           })
@@ -400,7 +433,7 @@ export async function editarVenda(
       const { pagamentos, formaPagamento } = fecharPagamentos(
         dados,
         total,
-        pagamentosGravados
+        divisao
       )
       const resumo = (lista: { forma: string; valor: number }[]) =>
         lista.map((p) => `${p.forma}:${p.valor}`).sort().join()

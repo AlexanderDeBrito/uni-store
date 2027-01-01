@@ -379,7 +379,8 @@ function Cartao({
           id: p.id,
           descricao: `${p.nome} — ${p.peca}`,
           quantidade: p.quantidade,
-          precoUnitario: p.precoUnitario,
+          precoVenda: p.precoVenda,
+          precoDinheiro: p.precoDinheiro,
         }))}
       />
     </div>

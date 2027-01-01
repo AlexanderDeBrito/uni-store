@@ -11,12 +11,14 @@ import { NativeSelect } from "@/components/ui/native-select"
 import { Textarea } from "@/components/ui/textarea"
 import { formatarBRL } from "@/lib/money"
 import { FORMAS_PAGAMENTO } from "@/lib/constantes"
+import { descreverPrecos, precoNaForma } from "@/lib/preco"
 import { criarReserva, type ReservaResult } from "@/server/reservas"
 
 export type ProdutoDisponivel = {
   id: string
   label: string
   precoVenda: number
+  precoDinheiro: number | null
   disponivel: number
 }
 
@@ -59,9 +61,12 @@ export function ReservaForm({
     () =>
       itens.reduce((acc, item) => {
         const p = produtos.find((x) => x.id === item.produtoId)
-        return acc + (p ? p.precoVenda * item.quantidade : 0)
+        if (!p) return acc
+        return (
+          acc + precoNaForma(p, formaPagamento === "DINHEIRO") * item.quantidade
+        )
       }, 0),
-    [itens, produtos]
+    [itens, produtos, formaPagamento]
   )
 
   // Soma por produto para não deixar pedir mais do que o disponível somando linhas.
@@ -251,8 +256,7 @@ export function ReservaForm({
                     </option>
                     {produtos.map((p) => (
                       <option key={p.id} value={p.id}>
-                        {p.label} · {formatarBRL(p.precoVenda)} ({p.disponivel}{" "}
-                        disp.)
+                        {p.label} · {descreverPrecos(p)} ({p.disponivel} disp.)
                       </option>
                     ))}
                   </NativeSelect>

@@ -157,7 +157,8 @@ model Produto {
   modeloId        String? // obrigatório em vestuário e acessório
   modelo          Modelo?          @relation(fields: [modeloId], references: [id])
   descricao       String?
-  precoVenda      Int // centavos
+  precoVenda      Int // centavos; cartão e Pix
+  precoDinheiro   Int? // centavos; nulo = igual ao precoVenda
   custoReferencia Int? // centavos
   imagemUrl       String?
   imagemNome      String?
@@ -373,7 +374,8 @@ model ReservaItem {
   variacaoId    String
   variacao      Variacao @relation(fields: [variacaoId], references: [id])
   quantidade    Int
-  precoUnitario Int // centavos; snapshot no momento da reserva
+  precoUnitario Int // centavos; snapshot no momento da reserva (cartão e Pix)
+  precoDinheiro Int? // centavos; snapshot; nulo = igual ao precoUnitario
 
   @@index([reservaId])
 }

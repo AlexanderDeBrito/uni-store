@@ -19,6 +19,18 @@ const variacaoSchema = z.object({
   quantidade: z.number().int().nonnegative(),
 })
 
+const precoDinheiroSchema = z
+  .number()
+  .int()
+  .positive("Preço no dinheiro inválido. Corrija ou deixe vazio.")
+  .nullable()
+
+/** Vazio é "igual ao cartão"; o que não dá para ler vira 0, que o schema recusa. */
+function lerPrecoDinheiro(formData: FormData): number | null {
+  const texto = ((formData.get("precoDinheiro") as string) ?? "").trim()
+  return texto === "" ? null : (parseBRL(texto) ?? 0)
+}
+
 const produtoSchema = z.object({
   nome: z.string().trim().min(1, "Informe o nome do produto"),
   categoria: z.enum(["VESTUARIO", "ACESSORIO", "INSTITUCIONAL", "ALIMENTO"], {
@@ -28,7 +40,8 @@ const produtoSchema = z.object({
   /** Modelo digitado no próprio cadastro: nasce junto com o produto. */
   modeloNovo: z.string().trim().min(1, "Informe o nome do modelo").optional(),
   descricao: z.string().trim().optional(),
-  precoVenda: z.number().int().positive("Informe o preço de venda"),
+  precoVenda: z.number().int().positive("Informe o preço no cartão e Pix"),
+  precoDinheiro: precoDinheiroSchema,
   custoReferencia: z.number().int().nonnegative().nullable(),
   unidadeMedida: z.enum(["UNIDADE", "LITRO"]),
   mlPorPorcao: z.number().int().positive().nullable(),
@@ -83,6 +96,7 @@ function lerFormulario(formData: FormData) {
     modeloNovo: formData.get("modeloNovo") ?? undefined,
     descricao: (formData.get("descricao") as string) || undefined,
     precoVenda: preco ?? 0,
+    precoDinheiro: lerPrecoDinheiro(formData),
     custoReferencia: custo,
     unidadeMedida: unidade,
     mlPorPorcao: ml,
@@ -173,6 +187,7 @@ export async function criarProduto(
           modeloId: modeloNovo?.id ?? (dados.modeloId || null),
           descricao: dados.descricao || null,
           precoVenda: dados.precoVenda,
+          precoDinheiro: dados.precoDinheiro,
           custoReferencia: dados.custoReferencia,
           unidadeMedida: dados.unidadeMedida,
           mlPorPorcao:
@@ -229,7 +244,8 @@ const edicaoSchema = z.object({
   id: z.string().min(1),
   nome: z.string().trim().min(1, "Informe o nome do produto"),
   descricao: z.string().trim().optional(),
-  precoVenda: z.number().int().positive("Informe o preço de venda"),
+  precoVenda: z.number().int().positive("Informe o preço no cartão e Pix"),
+  precoDinheiro: precoDinheiroSchema,
   custoReferencia: z.number().int().nonnegative().nullable(),
   modeloId: z.string().optional(),
   ativo: z.boolean(),
@@ -252,6 +268,7 @@ export async function atualizarProduto(
     nome: formData.get("nome"),
     descricao: (formData.get("descricao") as string) || undefined,
     precoVenda: preco ?? 0,
+    precoDinheiro: lerPrecoDinheiro(formData),
     custoReferencia: custo,
     modeloId: (formData.get("modeloId") as string) || undefined,
     ativo: formData.get("ativo") === "on",
@@ -267,8 +284,16 @@ export async function atualizarProduto(
     return { ok: false, message: (e as Error).message }
   }
 
-  const { id, nome, descricao, precoVenda, custoReferencia, modeloId, ativo } =
-    parsed.data
+  const {
+    id,
+    nome,
+    descricao,
+    precoVenda,
+    precoDinheiro,
+    custoReferencia,
+    modeloId,
+    ativo,
+  } = parsed.data
 
   await db.produto.update({
     where: { id },
@@ -276,6 +301,7 @@ export async function atualizarProduto(
       nome,
       descricao: descricao || null,
       precoVenda,
+      precoDinheiro,
       custoReferencia,
       modeloId: modeloId || null,
       ativo,

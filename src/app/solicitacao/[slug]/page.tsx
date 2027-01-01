@@ -185,7 +185,8 @@ async function listarPecas(eventoId: string) {
   return liberadas.map(({ variacao }) => ({
     id: variacao.id,
     descricao: descreverItem(variacao),
-    preco: variacao.produto.precoVenda,
+    precoVenda: variacao.produto.precoVenda,
+    precoDinheiro: variacao.produto.precoDinheiro,
     imagemUrl: urlDaImagem(variacao.produto),
   }))
 }

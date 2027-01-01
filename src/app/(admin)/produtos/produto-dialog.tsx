@@ -134,7 +134,7 @@ function ProdutoForm({
         </div>
       </div>
 
-      <div className="grid gap-4 sm:grid-cols-2">
+      <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
         <div className="space-y-2">
           <Label htmlFor="p-nome">Nome do produto *</Label>
           <Input
@@ -155,13 +155,22 @@ function ProdutoForm({
         </div>
 
         <div className="space-y-2">
-          <Label htmlFor="p-preco">Preço de venda *</Label>
+          <Label htmlFor="p-preco">Preço no cartão e Pix *</Label>
           <Input
             id="p-preco"
             name="precoVenda"
             inputMode="decimal"
             placeholder="R$ 0,00"
             required
+          />
+        </div>
+        <div className="space-y-2">
+          <Label htmlFor="p-dinheiro">Preço no dinheiro</Label>
+          <Input
+            id="p-dinheiro"
+            name="precoDinheiro"
+            inputMode="decimal"
+            placeholder="Vazio: igual ao do cartão"
           />
         </div>
         <div className="space-y-2">
@@ -265,7 +274,7 @@ function ProdutoForm({
           </Button>
         </div>
       ) : (
-        <div className="grid gap-4 sm:grid-cols-2">
+        <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
           <div className="space-y-2">
             <Label htmlFor="p-cor">Cor</Label>
             <Input

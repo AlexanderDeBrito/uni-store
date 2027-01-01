@@ -21,6 +21,7 @@ export type ProdutoCard = {
   categoria: string
   descricao: string | null
   precoVenda: number
+  precoDinheiro: number | null
   custoReferencia: number | null
   imagemUrl: string | null
   imagemTipo: string | null
@@ -103,6 +104,11 @@ export function CardProduto({
           <p className="mt-0.5 text-lg font-bold text-texto-forte">
             {formatarBRL(produto.precoVenda)}
           </p>
+          {produto.precoDinheiro !== null && (
+            <p className="text-xs text-texto-fraco">
+              {formatarBRL(produto.precoDinheiro)} no dinheiro
+            </p>
+          )}
 
           {produto.variacoes.length > 0 && (
             <div className="mt-3 flex flex-wrap gap-1">
@@ -176,8 +182,12 @@ export function CardProduto({
                 valor={labelCategoria(produto.categoria)}
               />
               <Campo
-                rotulo="Preço de venda"
+                rotulo="Preço no cartão e Pix"
                 valor={formatarBRL(produto.precoVenda)}
+              />
+              <Campo
+                rotulo="Preço no dinheiro"
+                valor={formatarBRL(produto.precoDinheiro ?? produto.precoVenda)}
               />
               {veCusto && (
                 <Campo

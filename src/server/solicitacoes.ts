@@ -8,6 +8,7 @@ import { enviarDepois, enviarEmail } from "@/lib/email"
 import { ErroDeNegocio, mensagemDeFalha } from "@/lib/erros"
 import { baixarEstoque, travarVariacoes } from "@/lib/estoque-preso"
 import { formatarBRL, parseBRL } from "@/lib/money"
+import { precoNaForma, soEmDinheiro } from "@/lib/preco"
 import { parseDataLocal } from "@/lib/data"
 import { consolidarParaProducao } from "@/lib/producao"
 import { mudarStatus, travarSolicitacao } from "@/lib/solicitacoes"
@@ -376,6 +377,7 @@ export async function atenderSolicitacaoComVenda(
         })
 
         // Uma linha por pessoa no pedido; na venda, uma por peça.
+        const emDinheiro = soEmDinheiro(parsed.data.pagamentos)
         const porPeca = new Map<string, { quantidade: number; preco: number }>()
         for (const item of pedidos) {
           const informado = parsed.data.itens.find((i) => i.itemId === item.id)
@@ -387,7 +389,7 @@ export async function atenderSolicitacaoComVenda(
           if (entregue === 0) continue
           const peca = porPeca.get(item.variacaoId) ?? {
             quantidade: 0,
-            preco: item.variacao.produto.precoVenda,
+            preco: precoNaForma(item.variacao.produto, emDinheiro),
           }
           peca.quantidade += entregue
           porPeca.set(item.variacaoId, peca)

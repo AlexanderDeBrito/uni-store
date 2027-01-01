@@ -15,6 +15,7 @@ import { Input } from "@/components/ui/input"
 import { Label } from "@/components/ui/label"
 import { formatarBRL, parseBRL } from "@/lib/money"
 import { FORMAS_PAGAMENTO } from "@/lib/constantes"
+import { precoNaForma, restanteNaForma, soEmDinheiro } from "@/lib/preco"
 import {
   atenderSolicitacaoComVenda,
   encerrarSemVenda,
@@ -24,7 +25,8 @@ export type ItemEntrega = {
   id: string
   descricao: string
   quantidade: number
-  precoUnitario: number
+  precoVenda: number
+  precoDinheiro: number | null
 }
 
 type Forma = "CARTAO" | "PIX" | "DINHEIRO"
@@ -67,14 +69,6 @@ export function AtenderDialog({
     PIX: "",
   })
 
-  const total = useMemo(
-    () =>
-      itens.reduce(
-        (acc, i) => acc + i.precoUnitario * (quantidades[i.id] ?? 0),
-        0
-      ),
-    [itens, quantidades]
-  )
   const pagamentos = useMemo(
     () =>
       (Object.entries(valores) as [Forma, string][])
@@ -82,6 +76,13 @@ export function AtenderDialog({
         .filter((p) => p.valor > 0),
     [valores]
   )
+  const emDinheiro = soEmDinheiro(pagamentos)
+  const totalNaForma = (dinheiro: boolean) =>
+    itens.reduce(
+      (acc, i) => acc + precoNaForma(i, dinheiro) * (quantidades[i.id] ?? 0),
+      0
+    )
+  const total = totalNaForma(emDinheiro)
   const somaPagamentos = pagamentos.reduce((acc, p) => acc + p.valor, 0)
   const diferenca = total - somaPagamentos
 
@@ -105,7 +106,7 @@ export function AtenderDialog({
 
   /** Preenche a forma escolhida com tudo que ainda falta. */
   function preencherRestante(forma: Forma) {
-    const restante = total - (somaPagamentos - (parseBRL(valores[forma]) ?? 0))
+    const restante = restanteNaForma(forma, pagamentos, totalNaForma)
     if (restante <= 0) return
     setValores((prev) => ({
       ...prev,
@@ -245,7 +246,7 @@ export function AtenderDialog({
                         {item.descricao}
                       </p>
                       <p className="text-xs text-texto-tenue">
-                        {formatarBRL(item.precoUnitario)} cada
+                        {formatarBRL(precoNaForma(item, emDinheiro))} cada
                         {mudou && ` · pediu ${item.quantidade}`}
                       </p>
                     </div>
@@ -273,7 +274,7 @@ export function AtenderDialog({
                       </Button>
                     </div>
                     <span className="w-20 shrink-0 text-right text-sm font-semibold">
-                      {formatarBRL(item.precoUnitario * qtd)}
+                      {formatarBRL(precoNaForma(item, emDinheiro) * qtd)}
                     </span>
                   </div>
                 )

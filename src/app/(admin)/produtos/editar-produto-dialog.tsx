@@ -77,15 +77,25 @@ export function EditarProdutoDialog({
             <Input id="e-nome" name="nome" defaultValue={produto.nome} required />
           </div>
 
-          <div className="grid grid-cols-2 gap-3">
+          <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
             <div className="space-y-2">
-              <Label htmlFor="e-preco">Preço de venda *</Label>
+              <Label htmlFor="e-preco">Preço no cartão e Pix *</Label>
               <Input
                 id="e-preco"
                 name="precoVenda"
                 inputMode="decimal"
                 defaultValue={centavosParaInput(produto.precoVenda)}
                 required
+              />
+            </div>
+            <div className="space-y-2">
+              <Label htmlFor="e-dinheiro">Preço no dinheiro</Label>
+              <Input
+                id="e-dinheiro"
+                name="precoDinheiro"
+                inputMode="decimal"
+                placeholder="Vazio: igual ao do cartão"
+                defaultValue={centavosParaInput(produto.precoDinheiro)}
               />
             </div>
             <div className="space-y-2">
