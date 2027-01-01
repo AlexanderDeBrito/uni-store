@@ -17,17 +17,20 @@ enum PapelUsuario {
 }
 
 model Usuario {
-  id              String       @id @default(cuid())
-  nome            String
-  email           String       @unique // identificador de login: e-mail ou nome simples
-  senhaHash       String
-  papel           PapelUsuario @default(OPERADOR)
-  ativo           Boolean      @default(true)
-  ultimoAcesso    DateTime?
-  versaoSessao    Int          @default(0) // incrementar derruba as sessões abertas
-  deveTrocarSenha Boolean      @default(false)
-  criadoEm        DateTime     @default(now())
-  atualizadoEm    DateTime     @default(now()) @updatedAt
+  id                    String       @id @default(cuid())
+  nome                  String
+  email                 String       @unique // identificador de login: e-mail ou nome simples
+  senhaHash             String
+  papel                 PapelUsuario @default(OPERADOR)
+  ativo                 Boolean      @default(true)
+  ultimoAcesso          DateTime?
+  versaoSessao          Int          @default(0) // incrementar derruba as sessões abertas
+  deveTrocarSenha       Boolean      @default(false)
+  // Os dois vazios: o onboarding abre sozinho quando a pessoa entra.
+  onboardingConcluidoEm DateTime?
+  onboardingPuladoEm    DateTime?
+  criadoEm              DateTime     @default(now())
+  atualizadoEm          DateTime     @default(now()) @updatedAt
 
   movimentacoes         MovimentacaoEstoque[]
   vendas                Venda[]
@@ -154,7 +157,8 @@ model Produto {
   modeloId        String? // obrigatório em vestuário e acessório
   modelo          Modelo?          @relation(fields: [modeloId], references: [id])
   descricao       String?
-  precoVenda      Int // centavos
+  precoVenda      Int // centavos; cartão e Pix
+  precoDinheiro   Int? // centavos; nulo = igual ao precoVenda
   custoReferencia Int? // centavos
   imagemUrl       String?
   imagemNome      String?
@@ -370,7 +374,8 @@ model ReservaItem {
   variacaoId    String
   variacao      Variacao @relation(fields: [variacaoId], references: [id])
   quantidade    Int
-  precoUnitario Int // centavos; snapshot no momento da reserva
+  precoUnitario Int // centavos; snapshot no momento da reserva (cartão e Pix)
+  precoDinheiro Int? // centavos; snapshot; nulo = igual ao precoUnitario
 
   @@index([reservaId])
 }

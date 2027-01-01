@@ -14,6 +14,7 @@ import { NativeSelect } from "@/components/ui/native-select"
 import { Textarea } from "@/components/ui/textarea"
 import { FORMAS_PAGAMENTO, labelFormaPagamento } from "@/lib/constantes"
 import { formatarBRL } from "@/lib/money"
+import { descreverPrecos, precoNaForma } from "@/lib/preco"
 import { MAXIMO_DE_LINHAS, MAXIMO_POR_LINHA } from "@/lib/pedido-lider"
 import { enviarPedido } from "@/server/pedido-lider"
 
@@ -33,7 +34,8 @@ export type Opcoes = {
   pecas: {
     id: string
     descricao: string
-    preco: number
+    precoVenda: number
+    precoDinheiro: number | null
     imagemUrl: string | null
   }[]
   setores: { id: string; nome: string }[]
@@ -95,7 +97,11 @@ export function FormularioDoPedido({
 
   const congregacao = congregacoes.find((c) => c.id === dados.congregacaoId)
   const setor = setores.find((s) => s.id === setorId)
-  const resumo = resumir(dados.itens, pecas)
+  const resumo = resumir(
+    dados.itens,
+    pecas,
+    dados.formaPagamento === "DINHEIRO"
+  )
 
   if (pecas.length === 0) {
     return (
@@ -423,7 +429,7 @@ export function FormularioDoPedido({
                         <option value="">Escolha a peça</option>
                         {pecas.map((p) => (
                           <option key={p.id} value={p.id}>
-                            {p.descricao} · {formatarBRL(p.preco)}
+                            {p.descricao} · {descreverPrecos(p)}
                           </option>
                         ))}
                       </NativeSelect>
@@ -492,7 +498,11 @@ export function FormularioDoPedido({
   )
 }
 
-function resumir(itens: Linha[], pecas: Opcoes["pecas"]) {
+function resumir(
+  itens: Linha[],
+  pecas: Opcoes["pecas"],
+  emDinheiro: boolean
+) {
   const quantidades = new Map<string, number>()
   for (const l of itens) {
     if (!l.variacaoId) continue
@@ -510,7 +520,7 @@ function resumir(itens: Linha[], pecas: Opcoes["pecas"]) {
             descricao: p.descricao,
             quantidade,
             entregue: null,
-            subtotal: quantidade * p.preco,
+            subtotal: quantidade * precoNaForma(p, emDinheiro),
           },
         ]
       : []

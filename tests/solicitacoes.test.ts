@@ -98,6 +98,24 @@ const entregar = async (quantidades = [2, 1], valor = 13500) => {
 }
 
 describe("andamento do pedido", () => {
+  it("entrega paga toda em dinheiro usa o preço de dinheiro", async () => {
+    await db.produto.updateMany({ data: { precoDinheiro: 4000 } })
+    await por("PRONTA")
+    const { itens } = await ler()
+    const pagar = (...pagamentos: Parameters<typeof atenderSolicitacaoComVenda>[2]) =>
+      atenderSolicitacaoComVenda(
+        id,
+        itens.map((i) => ({ itemId: i.id, quantidade: i.quantidade })),
+        pagamentos
+      )
+    expect(await pagar({ forma: "DINHEIRO", valor: 13500 })).toMatchObject({ ok: false })
+    expect(await pagar({ forma: "DINHEIRO", valor: 12000 })).toMatchObject({ ok: true })
+    expect(await db.venda.findFirstOrThrow({ include: { itens: true } })).toMatchObject({
+      total: 12000,
+      itens: [{ quantidade: 3, precoUnitario: 4000 }],
+    })
+  })
+
   it("cada estado só aceita as passagens previstas", async () => {
     const acoes: [StatusSolicitacao, () => Promise<{ ok: boolean }>][] = [
       ["APROVADA", () => aprovarSolicitacao(id, 0)],

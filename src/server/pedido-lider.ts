@@ -40,6 +40,7 @@ import {
   descreverAlteracoes,
   motivoDaTrava,
 } from "@/lib/pedido-lider"
+import { precoNaForma } from "@/lib/preco"
 import { gerarProtocolo, registrarHistorico } from "@/lib/solicitacoes"
 import { umaLinha } from "@/lib/texto"
 import type { ActionState } from "./action-state"
@@ -274,7 +275,13 @@ async function gravar(lider: Lider, dados: Dados): Promise<Gravado> {
       if (!peca.produto.ativo) {
         throw new ErroDeNegocio(`${descreverItem(peca)} não está mais disponível.`)
       }
-      return { ...i, precoUnitario: peca.produto.precoVenda }
+      return {
+        ...i,
+        precoUnitario: precoNaForma(
+          peca.produto,
+          dados.formaPagamento === "DINHEIRO"
+        ),
+      }
     })
     const totalPecas = itens.reduce((acc, i) => acc + i.quantidade, 0)
     if (evento.pedidoMaxPecas !== null && totalPecas > evento.pedidoMaxPecas) {

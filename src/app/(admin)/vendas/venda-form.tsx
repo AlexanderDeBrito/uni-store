@@ -24,6 +24,13 @@ import { formatarCpf, limparCpf, validarCpf } from "@/lib/cpf"
 import { gerarChaveIdempotencia } from "@/lib/chave-idempotencia"
 import { formatarBRL, parseBRL } from "@/lib/money"
 import { FORMAS_PAGAMENTO } from "@/lib/constantes"
+import {
+  descreverPrecos,
+  precoNaCorrecao,
+  precoNaForma,
+  restanteNaForma,
+  soEmDinheiro,
+} from "@/lib/preco"
 import { descreverVariacao } from "@/lib/produto"
 import { buscarClientePorCpf } from "@/server/clientes"
 import { criarVenda, editarVenda, type VendaPayload } from "@/server/vendas"
@@ -39,6 +46,7 @@ export type ProdutoOption = {
   id: string
   nome: string
   precoVenda: number
+  precoDinheiro: number | null
   variacoes: {
     id: string
     cor: string
@@ -88,14 +96,16 @@ export type VendaInicial = {
 function Secao({
   titulo,
   descricao,
+  tour,
   children,
 }: {
   titulo: string
   descricao?: string
+  tour?: string
   children: React.ReactNode
 }) {
   return (
-    <section className="card-surface p-5">
+    <section data-tour={tour} className="card-surface p-5">
       <div className="mb-4">
         <h2 className="font-semibold text-texto-forte">{titulo}</h2>
         {descricao && (
@@ -187,13 +197,27 @@ export function VendaForm({
     return produto?.variacoes.find((v) => v.id === item.variacaoId)
   }
 
+  const divisao = FORMAS_PAGAMENTO.map(({ value }) => ({
+    forma: value,
+    valor: parseBRL(valores[value]) ?? 0,
+  })).filter((p) => p.valor > 0)
+  const noDinheiro = dividir
+    ? soEmDinheiro(divisao)
+    : formaPagamento === "DINHEIRO"
+
   /** Preço da época para o que já estava na venda; o atual para o resto. */
-  function precoDe(item: ItemForm): number | null {
-    if (!item.variacaoId) return null
+  function precoDe(item: ItemForm, emDinheiro = noDinheiro): number | null {
+    const produto = produtos.find((p) => p.id === item.produtoId)
+    if (!item.variacaoId || !produto) return null
     if (item.gravado?.variacaoId === item.variacaoId) {
-      return item.gravado.precoUnitario
+      return precoNaCorrecao(
+        item.gravado.precoUnitario,
+        produto,
+        soEmDinheiro(vendaInicial?.pagamentos ?? []),
+        emDinheiro
+      )
     }
-    return produtos.find((p) => p.id === item.produtoId)?.precoVenda ?? null
+    return precoNaForma(produto, emDinheiro)
   }
 
   /** Quanto o formulário inteiro pede da variação, somando linhas repetidas. */
@@ -203,20 +227,19 @@ export function VendaForm({
       .reduce((acc, i) => acc + i.quantidade, 0)
   }
 
-  const total = itens.reduce(
-    (acc, item) => acc + (precoDe(item) ?? 0) * item.quantidade,
-    0
-  )
+  const totalNaForma = (emDinheiro: boolean) =>
+    itens.reduce(
+      (acc, item) => acc + (precoDe(item, emDinheiro) ?? 0) * item.quantidade,
+      0
+    )
+  const total = totalNaForma(noDinheiro)
   const pecas = itens.reduce(
     (acc, i) => acc + (i.variacaoId ? i.quantidade : 0),
     0
   )
 
   const pagamentos: { forma: Forma; valor: number }[] = dividir
-    ? FORMAS_PAGAMENTO.map(({ value }) => ({
-        forma: value,
-        valor: parseBRL(valores[value]) ?? 0,
-      })).filter((p) => p.valor > 0)
+    ? divisao
     : formaPagamento
       ? [{ forma: formaPagamento, valor: total }]
       : []
@@ -333,7 +356,7 @@ export function VendaForm({
 
   /** Preenche a forma escolhida com tudo que ainda falta. */
   function preencherRestante(forma: Forma) {
-    const restante = diferenca + (parseBRL(valores[forma]) ?? 0)
+    const restante = restanteNaForma(forma, divisao, totalNaForma)
     if (restante <= 0) return
     setValores((prev) => ({ ...prev, [forma]: emReais(restante) }))
   }
@@ -486,6 +509,7 @@ export function VendaForm({
       </Secao>
 
       <Secao
+        tour="venda-produtos"
         titulo="Produtos"
         descricao="Escolha o produto e depois a variação — o saldo é conferido na hora"
       >
@@ -618,12 +642,21 @@ export function VendaForm({
                   </Button>
                 </div>
 
-                {produto && preco !== null && preco !== produto.precoVenda && (
-                  <p className="text-xs text-texto-fraco">
-                    Preço da época da venda. O atual é{" "}
-                    {formatarBRL(produto.precoVenda)}.
-                  </p>
-                )}
+                {produto &&
+                  preco !== null &&
+                  (preco !== precoNaForma(produto, noDinheiro) ? (
+                    <p className="text-xs text-texto-fraco">
+                      Preço da época da venda. O atual é{" "}
+                      {formatarBRL(precoNaForma(produto, noDinheiro))}.
+                    </p>
+                  ) : (
+                    produto.precoDinheiro !== null && (
+                      <p className="text-xs text-texto-fraco">
+                        {descreverPrecos(produto)}. Vale o da forma de pagamento
+                        escolhida.
+                      </p>
+                    )
+                  ))}
                 {esgotado && (
                   <p className="flex items-center gap-1.5 text-sm text-destructive">
                     <AlertCircle className="size-3.5 shrink-0" />

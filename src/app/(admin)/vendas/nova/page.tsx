@@ -62,6 +62,7 @@ export default async function NovaVendaPage() {
             id: p.id,
             nome: p.nome,
             precoVenda: p.precoVenda,
+            precoDinheiro: p.precoDinheiro,
             variacoes: p.variacoes.map((v) => ({
               id: v.id,
               cor: v.cor,

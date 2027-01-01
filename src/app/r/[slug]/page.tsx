@@ -71,6 +71,7 @@ export default async function ReservaPublicaPage({ params }: Props) {
       id: ep.variacao.id,
       label: `${ep.variacao.produto.nome} ${descreverVariacao(ep.variacao)}`,
       precoVenda: ep.variacao.produto.precoVenda,
+      precoDinheiro: ep.variacao.produto.precoDinheiro,
       disponivel: ep.variacao.estoqueAtual - ep.variacao.estoqueReservado,
     }))
     .filter((p) => p.disponivel > 0)

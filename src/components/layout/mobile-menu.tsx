@@ -34,6 +34,7 @@ export function MobileMenu({
             variant="ghost"
             size="icon"
             aria-label="Abrir menu"
+            data-tour="menu-celular"
             className="text-white hover:bg-white/10 hover:text-white"
           />
         }

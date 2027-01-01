@@ -2,7 +2,7 @@
 
 import Link from "next/link"
 import { useTheme } from "next-themes"
-import { KeyRound, LogOut, Moon, Sun } from "lucide-react"
+import { Compass, KeyRound, LogOut, Moon, Sun } from "lucide-react"
 import {
   DropdownMenu,
   DropdownMenuContent,
@@ -10,6 +10,7 @@ import {
   DropdownMenuSeparator,
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu"
+import { REABRIR_ONBOARDING } from "@/lib/onboarding"
 import { cn } from "@/lib/utils"
 import { logout } from "./actions"
 
@@ -43,6 +44,7 @@ export function MenuUsuario({
           <button
             type="button"
             aria-label="Abrir menu do usuário"
+            data-tour="usuario"
             className="flex w-full items-center gap-3 rounded-lg px-3 py-2 text-left transition-colors hover:bg-white/10"
           />
         }
@@ -74,6 +76,11 @@ export function MenuUsuario({
           render={<Link href="/minha-senha" onClick={onNavigate} />}
         >
           <KeyRound className="size-4" /> Minha senha
+        </DropdownMenuItem>
+        <DropdownMenuItem
+          render={<Link href={REABRIR_ONBOARDING} onClick={onNavigate} />}
+        >
+          <Compass className="size-4" /> Onboarding
         </DropdownMenuItem>
 
         <DropdownMenuSeparator />

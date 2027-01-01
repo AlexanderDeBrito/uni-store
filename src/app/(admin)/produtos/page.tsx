@@ -123,6 +123,7 @@ export default async function ProdutosPage({
                 categoria: p.categoria,
                 descricao: p.descricao,
                 precoVenda: p.precoVenda,
+                precoDinheiro: p.precoDinheiro,
                 custoReferencia: veCusto ? p.custoReferencia : null,
                 imagemUrl: p.imagemUrl,
                 imagemTipo: p.imagemTipo,

@@ -5,6 +5,7 @@ import { db } from "@/lib/db"
 import { exigir } from "@/lib/auth"
 import { pode } from "@/lib/permissoes"
 import { formatarBRL } from "@/lib/money"
+import { precoNaForma } from "@/lib/preco"
 import {
   O_QUE_E,
   STATUS_RESERVA,
@@ -96,11 +97,19 @@ export default async function ReservasPage({
     (acc, r) => acc + r.itens.reduce((s, i) => s + i.quantidade, 0),
     0
   )
-  const valorPrevisto = abertas.reduce(
-    (acc, r) =>
-      acc + r.itens.reduce((s, i) => s + i.precoUnitario * i.quantidade, 0),
-    0
-  )
+  /** Pelo pagamento que a pessoa pretende; na retirada vale como ela pagar. */
+  const valorDe = (r: (typeof reservas)[number]) =>
+    r.itens.reduce(
+      (acc, i) =>
+        acc +
+        i.quantidade *
+          precoNaForma(
+            { precoVenda: i.precoUnitario, precoDinheiro: i.precoDinheiro },
+            r.formaPagamento === "DINHEIRO"
+          ),
+      0
+    )
+  const valorPrevisto = abertas.reduce((acc, r) => acc + valorDe(r), 0)
 
   return (
     <div className="mx-auto max-w-7xl">
@@ -110,7 +119,10 @@ export default async function ReservasPage({
         subtitulo={O_QUE_E.reserva}
       />
 
-      <div className="mb-6 grid grid-cols-1 gap-5 sm:grid-cols-3">
+      <div
+        data-tour="resumo"
+        className="mb-6 grid grid-cols-1 gap-5 sm:grid-cols-3"
+      >
         <StatCard
           icone={Ticket}
           etiqueta="Aguardando retirada"
@@ -172,10 +184,7 @@ export default async function ReservasPage({
               </thead>
               <tbody className="divide-y divide-linha-suave">
                 {reservas.map((r) => {
-                  const total = r.itens.reduce(
-                    (acc, i) => acc + i.precoUnitario * i.quantidade,
-                    0
-                  )
+                  const total = valorDe(r)
                   const pecas = r.itens.reduce((acc, i) => acc + i.quantidade, 0)
                   return (
                     <tr
@@ -256,7 +265,8 @@ export default async function ReservasPage({
                                 id: i.id,
                                 descricao: `${i.variacao.produto.nome} ${descreverVariacao(i.variacao)}`,
                                 quantidade: i.quantidade,
-                                precoUnitario: i.precoUnitario,
+                                precoVenda: i.precoUnitario,
+                                precoDinheiro: i.precoDinheiro,
                                 disponivelExtra:
                                   i.variacao.estoqueAtual -
                                   i.variacao.estoqueReservado,

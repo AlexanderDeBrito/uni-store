@@ -19,6 +19,7 @@ import {
   travarVariacoes,
 } from "@/lib/estoque-preso"
 import { formatarBRL } from "@/lib/money"
+import { precoNaForma, soEmDinheiro } from "@/lib/preco"
 import {
   RESERVA_INDISPONIVEL,
   encerrarReserva,
@@ -164,9 +165,12 @@ export async function criarReserva(payload: ReservaPayload): Promise<ReservaResu
             variacaoId: item.variacaoId,
             quantidade: item.quantidade,
             precoUnitario: variacao.produto.precoVenda,
+            precoDinheiro: variacao.produto.precoDinheiro,
           },
         })
-        total += variacao.produto.precoVenda * item.quantidade
+        total +=
+          precoNaForma(variacao.produto, dados.formaPagamento === "DINHEIRO") *
+          item.quantidade
       }
 
       return {
@@ -277,8 +281,14 @@ export async function confirmarRetirada(
         throw new ErroDeNegocio("A reserva não tem itens.")
       }
 
+      const emDinheiro = soEmDinheiro(parsed.data)
+      const precoDe = (i: (typeof reserva.itens)[number]) =>
+        precoNaForma(
+          { precoVenda: i.precoUnitario, precoDinheiro: i.precoDinheiro },
+          emDinheiro
+        )
       const total = reserva.itens.reduce(
-        (acc, i) => acc + i.precoUnitario * i.quantidade,
+        (acc, i) => acc + precoDe(i) * i.quantidade,
         0
       )
       const somaPagamentos = parsed.data.reduce((acc, p) => acc + p.valor, 0)
@@ -326,7 +336,7 @@ export async function confirmarRetirada(
             vendaId: venda.id,
             variacaoId: item.variacaoId,
             quantidade: item.quantidade,
-            precoUnitario: item.precoUnitario,
+            precoUnitario: precoDe(item),
             custoUnitario: custo,
           },
         })
@@ -344,7 +354,7 @@ export async function confirmarRetirada(
 
         if (custo === null) lucroTotal = null
         else if (lucroTotal !== null) {
-          lucroTotal += (item.precoUnitario - custo) * item.quantidade
+          lucroTotal += (precoDe(item) - custo) * item.quantidade
         }
       }
 

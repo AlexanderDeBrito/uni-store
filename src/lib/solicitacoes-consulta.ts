@@ -71,7 +71,8 @@ export type SolicitacaoView = {
     nome: string
     peca: string
     quantidade: number
-    precoUnitario: number
+    precoVenda: number
+    precoDinheiro: number | null
   }[]
 }
 
@@ -296,7 +297,8 @@ export async function consultarSolicitacoes(
         nome: i.pessoaNome,
         peca: `${i.variacao.produto.nome} ${descreverVariacao(i.variacao)}`,
         quantidade: i.quantidade,
-        precoUnitario: i.variacao.produto.precoVenda,
+        precoVenda: i.variacao.produto.precoVenda,
+        precoDinheiro: i.variacao.produto.precoDinheiro,
       })),
     })
   )

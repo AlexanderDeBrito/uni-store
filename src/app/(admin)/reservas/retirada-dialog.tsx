@@ -16,13 +16,15 @@ import { Input } from "@/components/ui/input"
 import { Label } from "@/components/ui/label"
 import { formatarBRL, parseBRL } from "@/lib/money"
 import { FORMAS_PAGAMENTO } from "@/lib/constantes"
+import { precoNaForma, restanteNaForma, soEmDinheiro } from "@/lib/preco"
 import { confirmarRetirada, editarReserva } from "@/server/reservas"
 
 export type ItemRetirada = {
   id: string
   descricao: string
   quantidade: number
-  precoUnitario: number
+  precoVenda: number
+  precoDinheiro: number | null
   disponivelExtra: number // quanto ainda dá para aumentar
 }
 
@@ -55,15 +57,6 @@ export function RetiradaDialog({
     PIX: "",
   })
 
-  const total = useMemo(
-    () =>
-      itens.reduce(
-        (acc, i) => acc + i.precoUnitario * (quantidades[i.id] ?? 0),
-        0
-      ),
-    [itens, quantidades]
-  )
-
   const pagamentos = useMemo(
     () =>
       (Object.entries(valores) as [Forma, string][])
@@ -71,6 +64,13 @@ export function RetiradaDialog({
         .filter((p) => p.valor > 0),
     [valores]
   )
+  const emDinheiro = soEmDinheiro(pagamentos)
+  const totalNaForma = (dinheiro: boolean) =>
+    itens.reduce(
+      (acc, i) => acc + precoNaForma(i, dinheiro) * (quantidades[i.id] ?? 0),
+      0
+    )
+  const total = totalNaForma(emDinheiro)
   const somaPagamentos = pagamentos.reduce((acc, p) => acc + p.valor, 0)
   const diferenca = total - somaPagamentos
   const alterou = itens.some((i) => (quantidades[i.id] ?? 0) !== i.quantidade)
@@ -87,7 +87,7 @@ export function RetiradaDialog({
 
   /** Preenche a forma escolhida com tudo que ainda falta. */
   function preencherRestante(forma: Forma) {
-    const restante = total - (somaPagamentos - (parseBRL(valores[forma]) ?? 0))
+    const restante = restanteNaForma(forma, pagamentos, totalNaForma)
     if (restante <= 0) return
     setValores((prev) => ({
       ...prev,
@@ -170,7 +170,7 @@ export function RetiradaDialog({
                     {item.descricao}
                   </p>
                   <p className="text-xs text-texto-tenue">
-                    {formatarBRL(item.precoUnitario)} cada
+                    {formatarBRL(precoNaForma(item, emDinheiro))} cada
                     {mudou && ` · reservou ${item.quantidade}`}
                   </p>
                 </div>
@@ -202,7 +202,7 @@ export function RetiradaDialog({
                   )}
                 </div>
                 <span className="w-20 shrink-0 text-right text-sm font-semibold">
-                  {formatarBRL(item.precoUnitario * qtd)}
+                  {formatarBRL(precoNaForma(item, emDinheiro) * qtd)}
                 </span>
               </div>
             )

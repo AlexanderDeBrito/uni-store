@@ -281,6 +281,25 @@ describe("retirada", () => {
     expect(await estoque()).toEqual([8, 0])
   })
 
+  it("paga tudo em dinheiro: vale o preço de dinheiro do dia da reserva", async () => {
+    const { produtoId } = await db.variacao.findUniqueOrThrow({ where: { id: variacaoId } })
+    const mudarPreco = (precoDinheiro: number) =>
+      db.produto.update({ where: { id: produtoId }, data: { precoDinheiro } })
+    await mudarPreco(4500)
+    await reservar((await aberto()).id, 2)
+    await mudarPreco(3000)
+    const { id } = await unica()
+    comoUsuario(operador)
+
+    expect(await confirmarRetirada(id, [{ forma: "DINHEIRO", valor: 10000 }])).toMatchObject({ ok: false })
+    expect(await confirmarRetirada(id, [{ forma: "DINHEIRO", valor: 9000 }])).toMatchObject({ ok: true })
+    expect(await db.venda.findFirstOrThrow({ include: { itens: true } })).toMatchObject({
+      total: 9000,
+      lucroTotal: 5000,
+      itens: [{ precoUnitario: 4500 }],
+    })
+  })
+
   it("recusa quantidade negativa ou quebrada na edição", async () => {
     await reservar((await aberto()).id, 2)
     const { id, itens } = await unica()
